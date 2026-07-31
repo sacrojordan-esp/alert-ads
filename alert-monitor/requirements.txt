@@ -1,0 +1,26 @@
+# Runtime dependencies (pinned exact versions) for the alert-monitor.
+# Requires Python >= 3.10.
+#
+# Install into a virtualenv:
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+#
+# NOTE ON PIN CHANGES: the pins below are the newest exact versions that ship
+# binary wheels for Python 3.14. The original design pins (httpx==0.27.2,
+# beautifulsoup4==4.12.3, lxml==5.2.2, APScheduler==3.10.4, PyYAML==6.0.2,
+# python-dotenv==1.0.1) do not provide wheels for Python >= 3.14 and build
+# from source from missing system libs (libxml2/libxslt). All pins below are
+# >= the design minimum versions (see design.md §1).
+#
+# Library purpose:
+#   httpx          -> HTTP client for FETCHER and NOTIFIER (sync + async).
+#   beautifulsoup4 -> HTML parsing of the /main-content fragment.
+#   lxml           -> BeautifulSoup tree backend (features="lxml").
+#   APScheduler    -> In-process daemon scheduler (interval + jitter).
+#   PyYAML         -> Strict-safe YAML config loading (yaml.safe_load).
+#   python-dotenv  -> Optional .env loading in development only (secret holder).
+httpx==0.28.1
+beautifulsoup4==4.15.0
+lxml==6.1.1
+APScheduler==3.11.3
+PyYAML==6.0.3
+python-dotenv==1.2.2

@@ -1,0 +1,27 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*~
+*.egg-info/
+dist/
+build/
+
+# --- Virtualenv ---
+.venv/
+venv/
+
+# --- Secrets & runtime config (never commit) ---
+.env
+.env.production
+# Only the example is committed; any real config referencing secrets is ignored.
+config.yaml
+!config.example.yaml
+
+# --- SQLite state (never commit) ---
+monitor.db
+*.db
+*.sqlite3
+
+# --- Captured live fixtures (may contain real campaign data) ---
+tests/fixtures/live/
+*.live.html

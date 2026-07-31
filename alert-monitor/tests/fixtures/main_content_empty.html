@@ -1,0 +1,8 @@
+<!--
+  SYNTHETIC structural-mismatch fixture for alert-monitor parser tests.
+  Intentional empty/malformed fragment (no table, no header, no data rows) so the
+  parser raises ParseError (fail fast) rather than emitting empty partial rows.
+-->
+<div id="no-table-here">
+  <p>Nothing to parse. This fragment does not contain the expected table.</p>
+</div>

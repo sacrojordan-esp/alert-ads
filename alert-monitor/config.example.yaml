@@ -1,0 +1,52 @@
+# Campaign-metric alert monitor — example configuration (committed, placeholders only).
+# Copy to `config.yaml` (gitignored) and fill real values before running.
+# NEVER put resolved secrets (bot token / chat id) in a committed file.
+
+# Target dashboard serving the /main-content fragment.
+target:
+  url: "http://177.7.32.52:5001/"
+  source:
+    html_url: "/main-content"
+
+# Poll cadence (minutes) and randomized jitter (seconds) applied before each check.
+poll_interval_minutes: 5
+jitter_seconds: 30
+
+# HTTP fetch behavior (timeout, bounded retries, exponential backoff).
+http:
+  timeout_seconds: 15
+  retries: 2
+  backoff_base_seconds: 2.0
+
+# Telegram credentials are NOT stored here; env var *names* only.
+telegram:
+  bot_token_env: "TELEGRAM_BOT_TOKEN"
+  chat_id_env: "TELEGRAM_CHAT_ID"
+
+rules:
+  # Global defaults used by every campaign unless overridden below.
+  default:
+    cost_result_pen:
+      threshold: 60
+      direction: "above" # fires when PEN cost/result exceeds 60
+    roas:
+      threshold: 2.0
+      direction: "below" # fires when ROAS drops below 2.0
+
+  # Reminder cadence while an incident persists, and the hysteresis resolve factor.
+  reminder_interval_minutes: 60
+  resolve_factor: 0.9
+
+  # Per-campaign overrides (thresholds only; missing metrics inherit the default).
+  campaigns:
+    "Campana Alpha":
+      cost_result_pen:
+        threshold: 45
+        direction: "above"
+      roas:
+        threshold: 3.0
+        direction: "below"
+    "Campana Beta":
+      roas:
+        threshold: 2.5
+        direction: "below"

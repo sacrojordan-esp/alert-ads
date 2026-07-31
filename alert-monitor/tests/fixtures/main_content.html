@@ -1,0 +1,57 @@
+<!--
+  SYNTHETIC / ANONYMOUS fixture for alert-monitor parser tests.
+  Contains NO real campaign data. All names, accounts, and numbers are fictitious.
+  Mirrors the observed /main-content structure: a <table> with a header <th> row,
+  td.cuenta-cell with rowspan, td.estado-cell estado-activo|inactivo, roas-bajo marker.
+
+  Grid layout: Campaña(0) | Cuenta(1) | Costo USD(2) | Costo S/(3) | ROAS(4) | Estado(5).
+  The first data row opens a Cuenta cell with rowspan="3" at column 1, so the next
+  two data rows omit that column (it stays occupied by the rowspan) and their cost
+  cells re-align to columns 2+.
+-->
+<table id="main-content-table">
+  <thead>
+    <tr>
+      <th>Campaña</th>
+      <th>Cuenta</th>
+      <th>Costo (USD $)</th>
+      <th>Costo (S/)</th>
+      <th>ROAS</th>
+      <th>Estado</th>
+    </tr>
+  </thead>
+  <tbody>
+    <!-- Cuenta rowspan=3 group: the account propagates to all child rows. -->
+    <tr>
+      <td class="campaign-cell">Campaña Alfa</td>
+      <td class="cuenta-cell" rowspan="3">Cuenta Demo Uno</td>
+      <td class="cost-cell">$ 10,89</td>
+      <td class="cost-cell">S/ 38,12</td>
+      <td class="roas-cell roas-bajo">1,45</td>
+      <td class="estado-cell">estado-activo</td>
+    </tr>
+    <tr>
+      <td class="campaign-cell">Campaña Beta</td>
+      <td class="cost-cell">$ 2,78</td>
+      <td class="cost-cell">S/ 9,73</td>
+      <td class="roas-cell">2,5</td>
+      <td class="estado-cell">estado-activo</td>
+    </tr>
+    <tr>
+      <td class="campaign-cell">Campaña Gamma</td>
+      <td class="cost-cell">$ 1.234,56</td>
+      <td class="cost-cell">S/ 4.320,96</td>
+      <td class="roas-cell roas-bajo">0,8</td>
+      <td class="estado-cell">estado-inactivo</td>
+    </tr>
+    <!-- Standalone row: its own Cuenta cell (no rowspan). -->
+    <tr>
+      <td class="campaign-cell">Campaña Delta</td>
+      <td class="cuenta-cell">Cuenta Demo Dos</td>
+      <td class="cost-cell">$ 6,00</td>
+      <td class="cost-cell">S/ 21,00</td>
+      <td class="roas-cell">3,0</td>
+      <td class="estado-cell">estado-activo</td>
+    </tr>
+  </tbody>
+</table>

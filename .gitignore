@@ -1,0 +1,21 @@
+# Local Pi runtime state
+.atl/
+
+# Python monitor runtime & env
+__pycache__/
+*.pyc
+.venv/
+venv/
+monitor.db
+*.db
+*.sqlite3
+.env
+.env.production
+!config.example.yaml
+
+# Captured live fixtures (may contain real campaign data / refer to account names)
+monitor/fixtures/live/
+*.live.html
+
+# OS / editor
+.DS_Store
