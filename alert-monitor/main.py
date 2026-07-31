@@ -53,10 +53,15 @@ except ImportError:  # pragma: no cover - optional dev convenience
 
 # Load secrets from a local ``.env`` file (gitignored) when present, so running
 # ``python main.py`` directly (or a container image with the file mounted at CWD) picks
-# up TL_TOKEN / CHAT_ID without manual env exporting. Harmless in the compose deploy,
-# where env_file already injects them. Must run before any credential read.
+# up TL_TOKEN / CHAT_ID without manual env exporting.
+#
+# ``override=True`` is intentional: in the compose deploy the container's environment may
+# already carry TL_TOKEN/CHAT_ID injected by ``env_file`` — possibly as EMPTY strings
+# (which os.environ.get() then treats as missing, forcing demo mode). The mounted
+# ``.env`` at /app/.env holds the real values; overriding ensures they always win so the
+# monitor never silently falls into demo mode. Harmless when no ``.env`` is present.
 if load_dotenv is not None:
-    load_dotenv()
+    load_dotenv(override=True)
 
 try:
     from apscheduler.schedulers.blocking import BlockingScheduler
