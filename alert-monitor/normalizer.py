@@ -37,9 +37,20 @@ class NormMetric:
     account: Optional[str]
     metric: str  # 'cost_result_usd' | 'cost_result_pen' | 'roas'
     value_normalized: float
-    currency: Optional[str]  # 'USD' | 'PEN' | None (for ROAS)
+    currency: Optional[str]  # 'USD' | 'PEN' | '' (ROAS)
     raw: str
     check_ts: str
+    #: Whether the campaign is ACTIVE (Estado ON). Inactive (OFF) campaigns are
+    #: excluded from threshold evaluation (they must NOT alert).
+    active: bool = True
+
+
+def _row_active(status: str) -> bool:
+    """A campaign is monitored only when its Estado is ON (``estado-activo``).
+
+    OFF (``estado-inactivo``) campaigns are ignored regardless of their metrics.
+    """
+    return status != "estado-inactivo"
 
 
 def parse_comma_decimal(text: str) -> float:
@@ -115,6 +126,7 @@ def normalize_rows(
                         value_normalized=value,
                         currency=tag,
                         raw=row.cost_result_usd_text,
+                        active=_row_active(row.status),
                         check_ts=check_ts,
                     )
                 )
@@ -138,6 +150,7 @@ def normalize_rows(
                         value_normalized=pen_value,
                         currency=tag,
                         raw=row.cost_result_pen_text,
+                        active=_row_active(row.status),
                         check_ts=check_ts,
                     )
                 )
@@ -159,6 +172,7 @@ def normalize_rows(
                         value_normalized=pen_converted,
                         currency="PEN",
                         raw=row.cost_result_usd_text,
+                        active=_row_active(row.status),
                         check_ts=check_ts,
                     )
                 )
@@ -179,6 +193,7 @@ def normalize_rows(
                         value_normalized=roas_value,
                         currency="",  # ROAS is dimensionless (no currency).
                         raw=row.roas_text,
+                        active=_row_active(row.status),
                         check_ts=check_ts,
                     )
                 )

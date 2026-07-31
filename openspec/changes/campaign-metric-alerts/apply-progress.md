@@ -200,7 +200,9 @@ resolution (Campana Alpha 45 vs default 60; Campana Beta ROAS 2.5) and level mat
 **Status:** complete — `implemented`
 **Details:** pure `transition(state, eval, now, reminder_interval_minutes) ->
 (tuple[IncidentEvent, IncidentState])`. Implements spec §4: OK→FIRED on cross-fire (AC
+
 # 1); dedup (2nd cross-fire within cooldown → NONE, AC #2); cooldown/reminder cadence
+
 (reminder only when elapsed >= interval, `reminders_sent += 1`, AC #3); hysteresis band
 (no resolve between fire and resolve, AC #4); single RESOLVED then closes to OK (AC #8
 ROAS). `IncidentKey`, `IncidentState`, `IncidentEvent` dataclasses live here. 10 tests

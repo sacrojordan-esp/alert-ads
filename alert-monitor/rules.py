@@ -101,6 +101,11 @@ def evaluate(metrics: List[NormMetric], cfg: AppConfig) -> List[RuleEval]:
         # Only evaluate metrics that have a governing rule in the default set.
         if metric not in cfg.default_rules:
             continue
+        # RULE (Estado): only ACTIVE (ON) campaigns are monitored. Inactive (OFF)
+        # campaigns are IGNORED — they must never alert even if a metric crosses a
+        # threshold.
+        if not m.active:
+            continue
         rule = effective_threshold(cfg, m.campaign, metric)
         level = classify(m.value_normalized, rule)
         evals.append(

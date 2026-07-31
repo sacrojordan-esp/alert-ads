@@ -162,3 +162,42 @@ def test_evaluate_ignores_metrics_without_rule() -> None:
     cfg = _make_cfg()
     evals = evaluate([_metric("Campana A", "cost_result_usd", 99.9)], cfg)
     assert evals == []
+
+
+def test_evaluate_skips_inactive_off_campaigns() -> None:
+    """Estado rule: OFF (inactive) campaigns must NEVER alert.
+
+    A campaign with ``active=False`` is excluded from threshold evaluation even when
+    its metric would cross-fire (e.g. ROAS below the threshold).
+    """
+    cfg = _make_cfg()
+    # ROAS 1.5 < threshold 2.0 would normally fire; but the campaign is OFF.
+    off_metric = _metric("Campana OFF", "roas", 1.5)
+    off_metric = NormMetric(
+campaign=off_metric.campaign,
+account=off_metric.account,
+metric=off_metric.metric,
+value_normalized=off_metric.value_normalized,
+currency=off_metric.currency,
+raw=off_metric.raw,
+check_ts=off_metric.check_ts,
+active=False,
+    )
+    evals = evaluate([off_metric], cfg)
+    assert evals == []  # ignored entirely, no RuleEval
+
+    # Same campaign active -> the same value DOES fire.
+    on_metric = NormMetric(
+campaign="Campana ON",
+account=None,
+metric="roas",
+value_normalized=1.5,
+currency="",
+raw="",
+check_ts="2026-07-31T12:00:00.000Z",
+active=True,
+    )
+    evals_on = evaluate([on_metric], cfg)
+    assert len(evals_on) == 1
+    assert evals_on[0].campaign == "Campana ON"
+    assert evals_on[0].level == CROSS_FIRE
