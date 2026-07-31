@@ -207,11 +207,24 @@ def check(
 
 
 def _resolve_credentials(cfg: AppConfig) -> tuple[str, str]:
-    """Read token/chat from env (names from config). Empty strings mean demo mode."""
+    """Read token/chat from env (names from config). Empty strings mean demo mode.
+
+    Defensive fallback: if the configured env-var name is absent from the process
+    environment, but the canonical ``TL_TOKEN`` / ``CHAT_ID`` names are present (the
+    ones the Docker compose deploy injects via ``env_file``), use those. This
+    prevents a silent demo-mode fall-through when a ``config.yaml`` copied from
+    ``config.example.yaml`` still declares the legacy default names
+    (``TELEGRAM_BOT_TOKEN`` / ``TELEGRAM_CHAT_ID``) instead of the deploy names.
+    """
     token_env = cfg.telegram.bot_token_env or "TELEGRAM_BOT_TOKEN"
     chat_env = cfg.telegram.chat_id_env or "TELEGRAM_CHAT_ID"
-    return os.environ.get(token_env, ""), os.environ.get(chat_env, "")
-
+    token = os.environ.get(token_env, "")
+    chat = os.environ.get(chat_env, "")
+    if not token:
+        token = os.environ.get("TL_TOKEN", "")
+    if not chat:
+        chat = os.environ.get("CHAT_ID", "")
+    return token, chat
 
 def main(argv: Optional[list[str]] = None) -> None:
     """Daemon bootstrap: load config, init store, wire pipeline, start scheduler."""

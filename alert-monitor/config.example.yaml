@@ -20,8 +20,8 @@ http:
 
 # Telegram credentials are NOT stored here; env var *names* only.
 telegram:
-  bot_token_env: "TELEGRAM_BOT_TOKEN"
-  chat_id_env: "TELEGRAM_CHAT_ID"
+  bot_token_env: "TL_TOKEN"
+  chat_id_env: "CHAT_ID"
 
 rules:
   # Global defaults used by every campaign unless overridden below.
