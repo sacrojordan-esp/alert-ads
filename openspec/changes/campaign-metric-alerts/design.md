@@ -21,6 +21,19 @@ order, tradeoffs, and a cost/complexity estimate.
 - **Alternative mode: cron.** Documented but non-default. A `fetch_eval_notify.py`
   entrypoint performs exactly one pipeline pass; system cron supplies the cadence.
   SQLite persistence makes cron safe across runs.
+- **Deployment / keep-alive (ADDED 2026-07-31, user decision): Docker Compose.** The
+  user chose to run the monitor via **Docker Compose** to keep it alive 24/7 instead
+  of a bare process/systemd. The container runs the APScheduler daemon (`main.py` as
+  CMD) with `restart: unless-stopped` (restart on crash + on host boot, defers to an
+  explicit `docker compose stop`). See `explore-deploy.md` for the full analysis and
+  the concrete `Dockerfile` / `compose.yaml`. Key points that are now normative:
+  - image is **stateless** (no secrets, config, or DB baked in);
+  - SQLite state persists on a volume (`MONITOR_DB_PATH=/app/data/monitor.db`) so
+incident state survives container restarts (AC #10);
+  - secrets come from `env_file: .env` (gitignored);
+  - `config.yaml` is mounted read-only (edit thresholds without redeploy);
+  - `main.py` was aligned to honor `MONITOR_DB_PATH` (consistency with the cron
+entrypoint) so both write to the same persistent volume.
 - Everything else (poll cadence 5 min + jitter, scrape-only HTTP GET of
   `/main-content`, no Playwright, Telegram-only) is inherited from the proposal/spec
   and is normative. This design only makes them concrete and implementable.

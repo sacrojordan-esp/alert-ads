@@ -1,0 +1,28 @@
+# alert-monitor/compose.yaml
+#
+# Docker Compose deploy for the campaign-metric alert monitor.
+# Keeps the monitor alive 24/7 via restart: unless-stopped (restart on crash + on host/boot,
+# but defers to an explicit `docker compose stop`).
+#
+# - env_file: .env  -> secrets TL_TOKEN / CHAT_ID (gitignored, NEVER baked into the image)
+# - volumes:
+#     ./data:/app/data          -> PERSISTENT SQLite state (monitor.db survives restarts / down-up)
+#     ./config.yaml:/config/config.yaml:ro -> edit thresholds without redeploy (read-only mount)
+# - The image is stateless; all state/secrets come in at runtime through these mounts + env.
+#
+# One-shot (cron-alternative / smoke): docker compose exec monitor python fetch_eval_notify.py
+
+services:
+  monitor:
+    build: .
+    image: alert-monitor:local
+    restart: unless-stopped # keep alive 24/7: restart on crash + on boot, defer to explicit stop
+    env_file: .env # TL_TOKEN, CHAT_ID (gitignored; never baked)
+    environment:
+      MONITOR_DB_PATH: /app/data/monitor.db # DB on the persistent volume
+      CONFIG_PATH: /config/config.yaml # config resolved from the read-only mount
+    volumes:
+      - ./data:/app/data # PERSISTENT SQLite state (survives restarts) — host bind
+      - ./config.yaml:/config/config.yaml:ro # editable thresholds, read-only, no redeploy
+    logging:
+      driver: json-file

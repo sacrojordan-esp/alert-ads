@@ -82,11 +82,63 @@ Telegram delivery.
 > Never commit a real token / chat id. `.env`, `config.yaml`, `monitor.db` / `*.db` and
 > `tests/fixtures/live/*.html` are gitignored.
 
-## Run (daemon, canonical)
+    ## Deploy with Docker / Docker Compose (recommended for 24/7)
 
-```bash
-.venv/bin/python main.py
-```
+    Keeping the monitor alive is best done with Docker Compose: a declared, version-controlled
+    runtime that restarts the container automatically (on crash and on host boot) and keeps the
+    SQLite state on a persistent volume (so incident state — and AC #10 — survive container
+    restarts).
+
+    ```bash
+    # build + start (restart: unless-stopped keeps it awake)
+    docker compose up -d --build
+
+    # live logs
+    docker compose logs -f
+
+    # apply config.yaml threshold edits (config is mounted read-only; no rebuild)
+    docker compose restart
+
+    # stop (monitor.db on ./data survives)
+    docker compose down
+
+    # one-shot pass / smoke (cron-alternative)
+    docker compose exec monitor python fetch_eval_notify.py
+    ```
+
+    Key points:
+    - **State persists** on the host `./data` bind mount (`monitor.db`), so a `down`/`up` or a
+      container crash does NOT lose incident state (no duplicate FIRED after restart).
+    - **Secrets** come from `env_file: .env` (`TL_TOKEN`, `CHAT_ID`) — gitignored, never baked
+      into the image.
+    - **Thresholds** live in `config.yaml` which is mounted read-only at `/config/config.yaml`;
+      edit it on the host and `docker compose restart` — no redeploy.
+    - **Daemon vs cron**: the container runs `main.py` (APScheduler daemon) as CMD. The
+      `fetch_eval_notify.py` one-shot is available via `docker compose exec`.
+    - The image is stateless: only app code + `requirements.txt` are built in. `MONITOR_DB_PATH`
+      is set in compose to `/app/data/monitor.db` so BOTH `main.py` and `fetch_eval_notify.py`
+      write to the same persistent volume (consistency fix applied).
+
+    **Pre-requisites**: `docker` + `docker compose` plugin; a host `config.yaml` (from
+    `config.example.yaml`) and a `./data/` dir owned by UID 10001 (or use a named volume).
+
+    > **Volume permissions (non-root)**: the container runs as UID 10001 (`monitor`). With a
+    > host **bind mount** (`./data:/app/data`), the host `./data` dir must be writable by UID
+    > 10001 or the app fails on first DB write with `sqlite3.OperationalError: unable to
+    > open database file`. On the VPS, prepare it once with:
+    >
+    > ```bash
+    > sudo mkdir -p data && sudo chown -R 10001:10001 data
+    > ```
+    >
+    > (Named volumes avoid this entirely — Docker initializes them with the image's dir
+    > ownership — but then the DB is inside the Docker volume, not directly on the host.)
+
+    ## Run (daemon, canonical)
+
+    ```bash
+    .venv/bin/python main.py
+    ```
 
 Loads config, opens `monitor.db`, seeds the incident FSM from SQLite (so a restart does
 not duplicate FIRED — AC #10), and starts an `APScheduler` `BlockingScheduler` running

@@ -1,0 +1,31 @@
+# Build context exclusions for alert-monitor.
+# Keeps the image small and NEVER bakes secrets/state into the image.
+
+# Secrets / local state (mount at runtime, never COPY)
+.env
+.env.[a-z]*
+config.yaml
+!config.example.yaml
+*.db
+*.sqlite3
+data/
+tests/fixtures/live/
+
+# Python / tooling
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# VCS / editor / OS
+.git
+.gitignore
+Dockerfile
+README.md
+.dockerignore
+.DS_Store
+
+# keep the .env.example template in the image (harmless, no secrets)
+!.env.example

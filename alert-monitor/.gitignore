@@ -22,6 +22,9 @@ monitor.db
 *.db
 *.sqlite3
 
+# --- Docker deploy local state (never commit) ---
+data/
+
 # --- Captured live fixtures (may contain real campaign data) ---
 tests/fixtures/live/
 *.live.html

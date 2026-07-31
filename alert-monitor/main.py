@@ -199,7 +199,11 @@ def _resolve_credentials(cfg: AppConfig) -> tuple[str, str]:
 def main(argv: Optional[list[str]] = None) -> None:
     """Daemon bootstrap: load config, init store, wire pipeline, start scheduler."""
     cfg = load_config()
-    store = Store("monitor.db")
+    # Resolve the SQLite path consistently with the cron entrypoint: honor
+    # ``MONITOR_DB_PATH`` so the container volume persistence works for the daemon too
+    # (AC #10: incident state must survive restarts / container restarts).
+    db_path = os.environ.get("MONITOR_DB_PATH", "monitor.db")
+    store = Store(db_path)
     bot_token, chat_id = _resolve_credentials(cfg)
     if not (bot_token and chat_id):
         log.warning(
