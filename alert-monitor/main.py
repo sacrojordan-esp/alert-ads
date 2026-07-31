@@ -47,6 +47,18 @@ from scheduler import build_daemon
 from store import Store
 
 try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - optional dev convenience
+    load_dotenv = None
+
+# Load secrets from a local ``.env`` file (gitignored) when present, so running
+# ``python main.py`` directly (or a container image with the file mounted at CWD) picks
+# up TL_TOKEN / CHAT_ID without manual env exporting. Harmless in the compose deploy,
+# where env_file already injects them. Must run before any credential read.
+if load_dotenv is not None:
+    load_dotenv()
+
+try:
     from apscheduler.schedulers.blocking import BlockingScheduler
 except ImportError:  # pragma: no cover - surfaced by build_daemon at call time
     BlockingScheduler = None  # type: ignore[assignment]
