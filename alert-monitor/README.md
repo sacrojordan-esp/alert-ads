@@ -110,7 +110,9 @@ Telegram delivery.
     - **State persists** on the host `./data` bind mount (`monitor.db`), so a `down`/`up` or a
       container crash does NOT lose incident state (no duplicate FIRED after restart).
     - **Secrets** come from `env_file: .env` (`TL_TOKEN`, `CHAT_ID`) — gitignored, never baked
-      into the image.
+      into the image. As a belt-and-suspenders backup, the compose also **mounts `./.env` at
+      `/app/.env`** and `main.py` runs `load_dotenv()`, so credentials are picked up even if
+      the compose `env_file` resolution differs across Docker hosts/versions.
     - **Thresholds** live in `config.yaml` which is mounted read-only at `/config/config.yaml`;
       edit it on the host and `docker compose restart` — no redeploy.
     - **Daemon vs cron**: the container runs `main.py` (APScheduler daemon) as CMD. The

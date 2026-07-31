@@ -24,5 +24,8 @@ services:
     volumes:
       - ./data:/app/data # PERSISTENT SQLite state (survives restarts) — host bind
       - ./config.yaml:/config/config.yaml:ro # editable thresholds, read-only, no redeploy
+      # ALSO bind ./.env so load_dotenv() picks it up via mount — belt-and-suspenders
+      # backup to env_file (works even if compose env_file resolution differs across hosts)
+      - ./.env:/app/.env:ro
     logging:
       driver: json-file
