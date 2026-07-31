@@ -1,57 +1,77 @@
 <!--
   SYNTHETIC / ANONYMOUS fixture for alert-monitor parser tests.
   Contains NO real campaign data. All names, accounts, and numbers are fictitious.
-  Mirrors the observed /main-content structure: a <table> with a header <th> row,
-  td.cuenta-cell with rowspan, td.estado-cell estado-activo|inactivo, roas-bajo marker.
+  Mirrors the OBSERVED real /main-content structure (from the live VPS dashboard):
 
-  Grid layout: Campaña(0) | Cuenta(1) | Costo USD(2) | Costo S/(3) | ROAS(4) | Estado(5).
-  The first data row opens a Cuenta cell with rowspan="3" at column 1, so the next
-  two data rows omit that column (it stays occupied by the rowspan) and their cost
-  cells re-align to columns 2+.
+  Grid columns (9): Campaña-(0) | Cuenta(1) | RESUL(2) | COSTE/RESULT(3) | Importe(4)
+                    | ROAS(5) | Estado(6) | REVISION(7) | NOTAS(8).
+
+  Key structural facts covered:
+  - header campaign cell is "Campaña-" (with trailing hyphen) wrapped layout as observed;
+  - the COSTE/RESULT column carries MIXED currency by cell: some rows are "$ 3,80" (USD),
+    others "S/ 12,34" (PEN), so the parser must route each cell by its own symbol;
+  - COSTE/RESULT and ROAS headers are wrapped in an <a href="#"> (anchor) as in the real page;
+  - td.cuenta-cell uses rowspan and propagates to child rows;
+  - td.estado-cell estado-activo|estado-inactivo; a roas-bajo marker on low ROAS.
 -->
 <table id="main-content-table">
   <thead>
     <tr>
-      <th>Campaña</th>
+      <th>Campaña-</th>
       <th>Cuenta</th>
-      <th>Costo (USD $)</th>
-      <th>Costo (S/)</th>
-      <th>ROAS</th>
+      <th>RESUL</th>
+      <th><a href="#">COSTE/RESULT</a></th>
+      <th>Importe</th>
+      <th><a href="#">ROAS</a></th>
       <th>Estado</th>
+      <th>REVISION</th>
+      <th>NOTAS</th>
     </tr>
   </thead>
   <tbody>
     <!-- Cuenta rowspan=3 group: the account propagates to all child rows. -->
     <tr>
-      <td class="campaign-cell">Campaña Alfa</td>
+      <td>Campaña Alfa</td>
       <td class="cuenta-cell" rowspan="3">Cuenta Demo Uno</td>
-      <td class="cost-cell">$ 10,89</td>
-      <td class="cost-cell">S/ 38,12</td>
+      <td>3</td>
+      <td class="cost-cell">$ 3,80</td>
+      <td>$ 11,40</td>
       <td class="roas-cell roas-bajo">1,45</td>
-      <td class="estado-cell">estado-activo</td>
+      <td class="estado-cell estado-activo">ON</td>
+      <td class="revision-cell"></td>
+      <td></td>
     </tr>
     <tr>
-      <td class="campaign-cell">Campaña Beta</td>
+      <td>Campaña Beta</td>
+      <td>5</td>
       <td class="cost-cell">$ 2,78</td>
-      <td class="cost-cell">S/ 9,73</td>
+      <td>$ 13,90</td>
       <td class="roas-cell">2,5</td>
-      <td class="estado-cell">estado-activo</td>
+      <td class="estado-cell estado-activo">ON</td>
+      <td class="revision-cell"></td>
+      <td></td>
     </tr>
     <tr>
-      <td class="campaign-cell">Campaña Gamma</td>
-      <td class="cost-cell">$ 1.234,56</td>
-      <td class="cost-cell">S/ 4.320,96</td>
+      <td>Campaña Gamma</td>
+      <td>7</td>
+      <td class="cost-cell">S/ 12,34</td>
+      <td>S/ 86,38</td>
       <td class="roas-cell roas-bajo">0,8</td>
-      <td class="estado-cell">estado-inactivo</td>
+      <td class="estado-cell estado-inactivo">OFF</td>
+      <td class="revision-cell"></td>
+      <td></td>
     </tr>
     <!-- Standalone row: its own Cuenta cell (no rowspan). -->
     <tr>
-      <td class="campaign-cell">Campaña Delta</td>
+      <td>Campaña Delta</td>
       <td class="cuenta-cell">Cuenta Demo Dos</td>
+      <td>2</td>
       <td class="cost-cell">$ 6,00</td>
-      <td class="cost-cell">S/ 21,00</td>
+      <td>$ 12,00</td>
       <td class="roas-cell">3,0</td>
-      <td class="estado-cell">estado-activo</td>
+      <td class="estado-cell estado-activo">ON</td>
+      <td class="revision-cell"></td>
+      <td></td>
     </tr>
   </tbody>
 </table>

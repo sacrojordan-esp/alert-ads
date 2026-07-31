@@ -92,7 +92,9 @@ def _cell_span(tag: Tag, attr: str) -> int:
 
 
 def _normalize_header(text: str) -> str:
-    return RE_WS.sub(" ", text).strip().lower()
+    # Collapse whitespace, lowercase, and strip trailing punctuation/underscores that
+    # appear in the real markup header (e.g. ``Campaña-`` carries a trailing hyphen).
+    return RE_WS.sub(" ", text).strip().strip("-_ ").lower()
 
 
 def _column_role(header_text: str) -> Optional[str]:
@@ -246,10 +248,16 @@ def parse_rows(html: str, selectors: SelectorConfig | None = None) -> List[RawRo
                 new_account_left = max(_cell_span(td, "rowspan") - 1, 0)
             elif role == "campaign":
                 campaign = td.get_text(" ", strip=True)
-            elif role == "cost_result_usd":
-                usd_text = td.get_text(" ", strip=True)
-            elif role == "cost_result_pen":
-                pen_text = td.get_text(" ", strip=True)
+            elif role in ("cost_result_usd", "cost_result_pen"):
+                # The cost/result column carries mixed currency BY CELL: some accounts
+                # report USD ("$"), others already report PEN ("S/"). Detect the
+                # currency of this specific cell and route it to the matching field,
+                # independent of the column's default role.
+                cell_text = td.get_text(" ", strip=True)
+                if re.search(r"\bS\s*/|^\s*s/\s*", cell_text, flags=re.IGNORECASE):
+                    pen_text = cell_text
+                else:
+                    usd_text = cell_text
             elif role == "roas":
                 roas_text = td.get_text(" ", strip=True)
             elif role == "status" or _is_estado_cell(td, selectors):

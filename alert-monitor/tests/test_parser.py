@@ -40,12 +40,18 @@ def test_parse_rows_fields_per_child_record() -> None:
     row0 = rows[0]
     assert isinstance(row0, RawRow)
     assert row0.campaign == "Campaña Alfa"
-    assert row0.cost_result_usd_text == "$ 10,89"
-    assert row0.cost_result_pen_text == "S/ 38,12"
+    # Real markup carries MIXED currency in the COSTE/RESULT column by cell:
+    # Campaña Alfa is a USD row, Campaña Gamma (row 2) is a PEN row.
+    assert row0.cost_result_usd_text == "$ 3,80"
+    assert row0.cost_result_pen_text is None
     assert row0.roas_text == "1,45"
     assert row0.status == "estado-activo"
     # raw HTML preserved for auditability.
     assert "Campaña Alfa" in row0.raw
+
+    # PEN cost cell is routed by its own "S/" symbol, not by the column.
+    assert rows[2].cost_result_pen_text == "S/ 12,34"
+    assert rows[2].cost_result_usd_text is None
 
     # ROAS roas-bajo marker classified as low (status unaffected).
     assert rows[2].status == "estado-inactivo"

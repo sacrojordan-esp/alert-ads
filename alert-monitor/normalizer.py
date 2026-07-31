@@ -177,7 +177,7 @@ def normalize_rows(
                         account=row.account,
                         metric="roas",
                         value_normalized=roas_value,
-                        currency=None,
+                        currency="",  # ROAS is dimensionless (no currency).
                         raw=row.roas_text,
                         check_ts=check_ts,
                     )

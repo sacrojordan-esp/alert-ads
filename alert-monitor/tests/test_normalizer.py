@@ -88,12 +88,13 @@ def test_normalize_rows_pen_passthrough() -> None:
 
 
 def test_normalize_rows_roas_no_currency() -> None:
-    """ROAS normalized with currency=None."""
+    """ROAS is dimensionless: normalized with an empty (non-NULL) currency string."""
     raw = [_row("Campaña R", roas="2,5")]
     metrics = normalize_rows(raw, check_ts="2026-07-31T12:00:00.000Z")
     roas_metric = next(m for m in metrics if m.metric == "roas")
     assert roas_metric.value_normalized == 2.5
-    assert roas_metric.currency is None
+    # Empty string (not None) so SQLite NOT NULL on metric_snapshots.currency is satisfied.
+    assert roas_metric.currency == ""
 
 
 def test_normalize_rows_emits_usd_pen_roas_for_full_row() -> None:
@@ -111,3 +112,19 @@ def test_normalize_rows_account_carried_through() -> None:
     raw = [_row("Campaña A", usd="$ 2,00", account="Cuenta Demo")]
     metrics = normalize_rows(raw, check_ts="2026-07-31T12:00:00.000Z")
     assert all(m.account == "Cuenta Demo" for m in metrics)
+
+
+def test_normalize_rows_pen_cell_not_double_converted() -> None:
+    """Bug 3b regression: a raw PEN cell (\"S/ 32,36\") is taken DIRECT,
+
+    not re-derived via usd * 3.5 (which previously inflated TikTok PEN values,
+    e.g. 32.36 -> 113.26).
+    """
+    raw = [_row("Campana PEN", pen="S/ 32,36", roas="3,5")]
+    metrics = normalize_rows(raw, check_ts="2026-07-31T12:00:00.000Z")
+    pen_metrics = [m for m in metrics if m.metric == "cost_result_pen"]
+    assert len(pen_metrics) == 1
+    assert pen_metrics[0].value_normalized == 32.36  # direct, NOT 113.26
+    assert pen_metrics[0].currency == "PEN"
+    # No spurious USD metric was emitted from a PEN cell.
+    assert not any(m.metric == "cost_result_usd" for m in metrics)

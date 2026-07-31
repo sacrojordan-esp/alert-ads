@@ -42,24 +42,45 @@ depend on the Flask application.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp config.example.yaml config.yaml   # edit thresholds; NEVER commit real secrets
-cp .env.example .env                 # optional; fill TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID
+cp config.example.yaml config.yaml   # edit thresholds / target; NEVER commit real secrets
+# create .env with the REAL credential env-var names and values (optional)
 ```
 
 The config path can be overridden via `CONFIG_PATH`.
 
-## Secrets + demo mode
+## Secrets + env-var names + demo mode
 
-The real Telegram token/chat do **not** exist in this PR. The monitor reads
-`TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` from the env vars named in `telegram.*_env`
-(config). If either is unset, the monitor runs in **demo mode**: the message that would
-be sent is **logged** instead of delivered to Telegram, and delivery is treated as a
-success so the FSM / incident state still advances. This makes the daemon and cron
-entry fully testable **without any secret**. Set real values in `.env` for actual
-Telegram delivery (PR3 / e2e).
+The monitor reads the **env var names** declared in `telegram.bot_token_env` /
+`telegram.chat_id_env` in the active config. On the local deployment (`config.yaml`)
+these are:
 
-> Never commit a real token / chat id. `.env`, `config.yaml` (if it resolves secrets)
-> and `monitor.db` / `*.db` are gitignored.
+- `TL_TOKEN` — the Telegram bot token.
+- `CHAT_ID` — the Telegram chat id to deliver alerts to.
+
+Put them in `.env` (gitignored, never committed):
+
+```
+TL_TOKEN=<your-bot-token>
+CHAT_ID=<your-chat-id>
+MONITOR_DB_PATH=/path/to/monitor.db   # optional override of the DB file
+```
+
+and export `CONFIG_PATH` pointing at the local config (or place `config.yaml` next to
+the modules):
+
+```bash
+export CONFIG_PATH="$(pwd)/config.yaml"
+```
+
+If either `TL_TOKEN` or `CHAT_ID` is **unset** in the environment, the monitor runs in
+**demo mode**: the message that would be sent is **logged** instead of delivered to
+Telegram, and delivery is treated as a success so the FSM / incident state still
+advances. This makes the daemon and cron entry fully testable **without any secret**.
+Set the real values in `.env` (and have them loaded into the environment) for actual
+Telegram delivery.
+
+> Never commit a real token / chat id. `.env`, `config.yaml`, `monitor.db` / `*.db` and
+> `tests/fixtures/live/*.html` are gitignored.
 
 ## Run (daemon, canonical)
 
@@ -98,3 +119,38 @@ and does **not** advance `last_notified_at`, so the pending notification is re-a
   committed.
 - Rollback = stop the process/cron and delete `monitor.db`.
 - Thresholds live in the YAML config only (no redeploy to change them).
+
+## E2E verification procedure (against the real target)
+
+Reachability smoke test:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://177.7.32.52:5001/main-content
+curl -s http://177.7.32.52:5001/main-content | head -c 500
+```
+
+Run one real pipeline pass (cron mode) against the live target, forcing demo mode by
+leaving `TL_TOKEN`/`CHAT_ID` unset:
+
+```bash
+export CONFIG_PATH="$(pwd)/config.yaml"
+export MONITOR_DB_PATH="$(pwd)/monitor.db"
+.venv/bin/python fetch_eval_notify.py   # log shows rows=N events=M and DEMO messages
+```
+
+Synthetic incident (no token needed):
+
+1. In the local `config.yaml`, temporarily lower a campaign's `cost_result_pen`
+   threshold below the live value so a `cross-fire` occurs.
+2. Run `fetch_eval_notify.py` again and confirm the log shows a DEMO `FIRED` event.
+3. **Restore the threshold** to its original value (60 / 2.0 default) in `config.yaml`.
+   Never leave modified thresholds in the config.
+
+> **Known limitation (live markup vs synthetic fixture).** The live `/main-content`
+> differs from `tests/fixtures/main_content.html`: the campaign header is `Campaña-`
+> (trailing hyphen) and the grid has nine columns with a single mixed-currency
+> `COSTE/RESULT` column (`$` for Facebook Ads vs `S/` for TikTok Ads) rather than
+> separate USD and `S/` columns. As of PR3 the parser (PR1a) does not yet recognize
+> `Campaña-`, so a real e2e parse fails on `ParseError: could not map a 'campaign'
+> column`. The parser/normalizer must be updated (and the synthetic fixture reconciled)
+> before real Telegram delivery can be validated on the live target.
