@@ -155,7 +155,7 @@ decimal and dot as grouping separator (`'2,78'→2.78`, `'1.234,56'→1234.56`);
 case, and AC #5 (`$ 10,89 → PEN 10.89×3.5 = 38.115`).
 <!-- sdd-owner: implementation -->
 
-### T7. `store.py` — SQLite schema, snapshots, failed_fetch, incident load + atomic CAS
+### T7. `store.py` — SQLite schema, snapshots, failed_fetch, incident load + atomic CAS — ✅ PR1b implemented
 
 **Files:** `alert-monitor/store.py`.
 **Depends:** none (only stdlib sqlite3 + dataclasses from design).
@@ -168,7 +168,7 @@ read-modify-write transaction; `touch_last_notified`; `close`. Single-threaded, 
 a follow-up temp-DB smoke test seeds an incident and loads it back (restart-restore precondition for AC #10).
 <!-- sdd-owner: implementation -->
 
-### T8. `rules.py` — resolve_level, classify, evaluate, default/override resolution (+ test_rules.py)
+### T8. `rules.py` — resolve_level, classify, evaluate, default/override resolution (+ test_rules.py) — ✅ PR1b implemented
 
 **Files:** `alert-monitor/rules.py`, `alert-monitor/tests/test_rules.py`.
 **Depends:** T3 (`effective_threshold`, `RuleSpec`), T6 (`NormMetric`).
@@ -180,7 +180,7 @@ effective threshold via `effective_threshold`.
 (Campana Alpha 45 vs default 60; Campana Beta ROAS 2.5 vs default 2).
 <!-- sdd-owner: implementation -->
 
-### T9. `fsm.py` — IncidentState, transition pure function (OK→FIRED→RESOLVED→OK) (+ test_fsm.py)
+### T9. `fsm.py` — IncidentState, transition pure function (OK→FIRED→RESOLVED→OK) (+ test_fsm.py) — ✅ PR1b implemented
 
 **Files:** `alert-monitor/fsm.py`, `alert-monitor/tests/test_fsm.py`.
 **Depends:** T8 (`RuleEval`, `classify`).
@@ -195,7 +195,7 @@ AC #2 (2nd cross-fire → NONE), AC #3 (cooldown < cadence → NONE; ≥ cadence
 (hysteresis 62 stays FIRED; drop below resolve → RESOLVED closes to OK), and AC #8 (ROAS < 2 fires).
 <!-- sdd-owner: implementation -->
 
-### T10. Restart-restore test wiring for incident state (AC #10)
+### T10. Restart-restore test wiring for incident state (AC #10) — ✅ PR1b implemented
 
 **Files:** `alert-monitor/tests/test_fsm.py` (additional test) and/or `alert-monitor/tests/test_store.py`.
 **Depends:** T7, T9.
