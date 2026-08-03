@@ -1,7 +1,7 @@
 """Telegram notifier for the campaign-metric alert monitor.
 
 Design contract (design.md §2/§6, spec §6):
-- ``format_message(event)`` produces the FIRED / REMINDER / RESOLVED HTML-markup
+- ``format_message(event)`` produces the FIRED / REMINDER HTML-markup
   templates from spec §6 (with emojis and the campaign / metric / threshold / status /
   timestamp fields).
 - ``send_telegram(event, *, bot_token, chat_id, timeout, retries,
@@ -31,7 +31,7 @@ try:
 except ImportError:  # pragma: no cover - surfaced clearly at call time
     httpx = None  # type: ignore[assignment]
 
-from fsm import EVENT_FIRED, EVENT_REMINDER, EVENT_RESOLVED, IncidentEvent
+from fsm import EVENT_FIRED, EVENT_REMINDER, IncidentEvent
 
 log = logging.getLogger(__name__)
 
@@ -73,10 +73,11 @@ def _fmt_number(value: float) -> str:
 
 
 def format_message(event: IncidentEvent) -> str:
-    """Build the HTML-message text for a ``FIRED`` / ``REMINDER`` / ``RESOLVED`` event.
+    """Build the HTML-message text for a ``FIRED`` / ``REMINDER`` event.
 
     Templates follow spec §6 (HTML markup). An unknown/``NONE`` kind returns an empty
-    string (the caller should never notify on NONE).
+    string (the caller should never notify on NONE). RESOLVED messages were removed by
+    product decision — no template exists for them.
     """
     metric_label = _metric_label(event.metric)
     value = _fmt_number(event.value)
@@ -115,22 +116,6 @@ def format_message(event: IncidentEvent) -> str:
             threshold=threshold,
             currency=currency_suffix,
             fired_at=fired_at,
-        )
-
-    if event.kind == EVENT_RESOLVED:
-        check_ts = event.check_ts or ""
-        return (
-            "✅ *RESUELTO* — {campaign}\n"
-            "Métrica: {metric} ({value})\n"
-            "Umbral: {threshold}{currency}\n"
-            "Resuelto a las: {check_ts}"
-        ).format(
-            campaign=event.campaign,
-            metric=metric_label,
-            value=value,
-            threshold=threshold,
-            currency=currency_suffix,
-            check_ts=check_ts,
         )
 
     return ""

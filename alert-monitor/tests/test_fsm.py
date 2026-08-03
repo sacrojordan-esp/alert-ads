@@ -2,7 +2,8 @@
 
 Covers AC #1 (OK->FIRED on cross-fire), AC #2 (no 2nd FIRED on consecutive checks),
 AC #3 (cooldown < cadence -> NONE; >= cadence -> REMINDER), AC #4 (hysteresis band
-keeps FIRED; below resolve -> RESOLVED then closes to OK), AC #8 (ROAS below 2 fires),
+keeps FIRED; below resolve closes to OK silently — resolved messages are disabled),
+AC #8 (ROAS below 2 fires),
 and the restart-restore wiring (AC #10: seeded FIRED reloaded does not re-FIRE).
 
 The FSM is pure; ``RuleEval`` objects are constructed inline with the desired value and
@@ -21,7 +22,6 @@ from fsm import (
     EVENT_FIRED,
     EVENT_NONE,
     EVENT_REMINDER,
-    EVENT_RESOLVED,
     STATE_FIRED,
     STATE_OK,
     IncidentKey,
@@ -136,12 +136,12 @@ def test_reminder_not_more_often_than_cadence() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC #4: hysteresis — stays FIRED in the band; RESOLVED only below resolve
+# AC #4: hysteresis — stays FIRED in the band; cross-resolve closes silently
 # --------------------------------------------------------------------------- #
 
 
 def test_hysteresis_band_stays_fired() -> None:
-    """62 is between resolve (54) and fire (60) -> still FIRED, no RESOLVED."""
+    """62 is between resolve (54) and fire (60) -> still FIRED, no event."""
     state = _fired_state()
     eval_in_band = _eval(58.0)
     assert eval_in_band.level == "" or CROSS_FIRE  # guard no-op, kept minimal
@@ -150,11 +150,16 @@ def test_hysteresis_band_stays_fired() -> None:
     assert next_state.state == STATE_FIRED
 
 
-def test_cross_resolve_emits_resolved_and_closes_to_ok() -> None:
-    """Value 50 below resolve (54) -> RESOLVED emitted, then closes to OK."""
+def test_cross_resolve_closes_to_ok_silently() -> None:
+    """Value 50 below resolve (54) -> closes to OK with NO event/message.
+
+    Resolved messages are disabled by product decision: the incident still closes so
+    it does not linger FIRED and send stale reminders, but no RESOLVED notification
+    is ever emitted.
+    """
     state = _fired_state()
     event, next_state = transition(state, _eval(50.0), "2026-07-31T10:05:00.000Z", CADENCE)
-    assert event.kind == EVENT_RESOLVED
+    assert event.kind == EVENT_NONE
     assert next_state.state == STATE_OK
     assert next_state.resolved_at == "2026-07-31T10:05:00.000Z"
 

@@ -35,7 +35,6 @@ STATE_RESOLVED = "RESOLVED"
 #: Incident event kinds.
 EVENT_FIRED = "FIRED"
 EVENT_REMINDER = "REMINDER"
-EVENT_RESOLVED = "RESOLVED"
 EVENT_NONE = "NONE"
 
 
@@ -66,7 +65,7 @@ class IncidentState:
 class IncidentEvent:
     """A discrete notification-worthy event produced by the FSM."""
 
-    kind: str  # 'FIRED' | 'REMINDER' | 'RESOLVED' | 'NONE'
+    kind: str  # 'FIRED' | 'REMINDER' | 'NONE'
     campaign: str
     metric: str
     value: float
@@ -122,7 +121,9 @@ def transition(
     Transition semantics (spec §4 / design §4.2):
     - ``OK`` + cross-fire       -> FIRED event, state -> FIRED
     - ``OK`` + otherwise        -> NONE, stays OK
-    - ``FIRED`` + cross-resolve -> RESOLVED event, state closes to OK
+    - ``FIRED`` + cross-resolve -> NO event, state closes to OK silently (resolved
+      messages are disabled by product decision; the incident still closes so it
+      does not linger FIRED and send stale reminders)
     - ``FIRED`` + in-hysteresis -> NONE, stays FIRED (band, no flapping)
     - ``FIRED`` + cross-fire + elapsed >= cadence -> REMINDER event, stays FIRED
     - ``FIRED`` + cross-fire + elapsed <  cadence -> NONE (dedup/cooldown), stays FIRED
@@ -165,7 +166,10 @@ def transition(
 
     if state.state == STATE_FIRED:
         if level == CROSS_RESOLVE:
-            event = _replace(base, kind=EVENT_RESOLVED, fired_at=state.fired_at)
+            # Resolved messages are disabled: close the incident silently (OK) with
+            # no notification event, so it does not linger FIRED or send stale
+            # reminders. Bookkeeping is still updated for diagnostics.
+            event = base
             next_state.state = STATE_OK
             next_state.resolved_at = now
             next_state.updated_at = now

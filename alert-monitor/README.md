@@ -5,8 +5,9 @@ Detached campaign-metric Telegram alert monitor.
 A self-contained Python process that polls a server-rendered HTML fragment
 (`/main-content`) served by a self-hosted Flask advertising dashboard, parses and
 normalizes per-campaign metrics, evaluates configurable thresholds, tracks incident
-state through a finite-state machine, and pushes **Telegram** alerts for FIRED,
-REMINDER, and RESOLVED events.
+state through a finite-state machine, and pushes **Telegram** alerts for FIRED and
+REMINDER events. Incident recovery (cross-resolve) closes the incident silently in
+the state machine without a RESOLVED notification.
 
 The monitor is fully external: it only performs an anonymous HTTP GET of
 `/main-content` on the configured poll cadence. It does **not** modify, restart, or

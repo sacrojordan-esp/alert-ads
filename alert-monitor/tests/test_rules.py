@@ -169,7 +169,7 @@ def test_evaluate_roas_zero_never_alerts() -> None:
 
     ROAS 0 means no revenue data to interpret; only 0 < ROAS < threshold can fire.
     The metric is excluded from evaluation entirely, so no RuleEval exists and the
-    FSM produces no event (no ALERTA, no RECORDATORIO, no RESUELTO).
+    FSM produces no event (no ALERTA, no RECORDATORIO).
     """
     cfg = _make_cfg()
     evals = evaluate([_metric("Campana Zero", "roas", 0.0)], cfg)

@@ -1,13 +1,14 @@
 """Unit tests for the Telegram notifier (T11).
 
-Covers ``format_message`` templates (spec §6 FIRED/REMINDER/RESOLVED) and
+Covers ``format_message`` templates (spec §6 FIRED/REMINDER; RESOLVED was removed by
+product decision) and
 ``send_telegram`` retry/backoff + failure surfaces using an injected ``httpx.Client``
 (design §7.2). ``strict_tdd: false`` -> recommended, non-blocking.
 """
 
 from __future__ import annotations
 
-from fsm import EVENT_FIRED, EVENT_REMINDER, EVENT_RESOLVED, IncidentEvent
+from fsm import EVENT_FIRED, EVENT_REMINDER, IncidentEvent
 
 
 def _event(kind: str) -> IncidentEvent:
@@ -47,15 +48,6 @@ def test_format_message_reminder_template():
     assert "*RECORDATORIO*" in msg
     assert "Incidente activo desde: 2026-07-31T09:00:00.000Z" in msg
     assert "2026-07-31T10:00:00.000Z" not in msg.split("Incidente")[0]
-
-
-def test_format_message_resolved_template():
-    from notifier import format_message
-
-    msg = format_message(_event(EVENT_RESOLVED))
-    assert "✅" in msg
-    assert "*RESUELTO*" in msg
-    assert "Resuelto a las: 2026-07-31T10:00:00.000Z" in msg
 
 
 def test_format_message_none_is_empty():
