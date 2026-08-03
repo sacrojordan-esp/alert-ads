@@ -106,6 +106,11 @@ def evaluate(metrics: List[NormMetric], cfg: AppConfig) -> List[RuleEval]:
         # threshold.
         if not m.active:
             continue
+        # RULE (ROAS=0): a ROAS of exactly 0 means no revenue data to interpret; it
+        # must NEVER alert (no FIRED/ALERTA, REMINDER, or RESOLVED). Only
+        # 0 < ROAS < threshold can cross-fire.
+        if metric == "roas" and m.value_normalized == 0:
+            continue
         rule = effective_threshold(cfg, m.campaign, metric)
         level = classify(m.value_normalized, rule)
         evals.append(

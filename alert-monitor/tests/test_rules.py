@@ -164,6 +164,42 @@ def test_evaluate_ignores_metrics_without_rule() -> None:
     assert evals == []
 
 
+def test_evaluate_roas_zero_never_alerts() -> None:
+    """ROAS rule: a value of exactly 0 must NEVER alert (no FIRED/ALERTA).
+
+    ROAS 0 means no revenue data to interpret; only 0 < ROAS < threshold can fire.
+    The metric is excluded from evaluation entirely, so no RuleEval exists and the
+    FSM produces no event (no ALERTA, no RECORDATORIO, no RESUELTO).
+    """
+    cfg = _make_cfg()
+    evals = evaluate([_metric("Campana Zero", "roas", 0.0)], cfg)
+    assert evals == []
+
+
+def test_evaluate_roas_below_threshold_still_fires() -> None:
+    """ROAS 1.5 (< default 2.0, but > 0) still crosses fire (regression)."""
+    cfg = _make_cfg()
+    evals = evaluate([_metric("Campana Baja", "roas", 1.5)], cfg)
+    assert len(evals) == 1
+    assert evals[0].metric == "roas"
+    assert evals[0].level == CROSS_FIRE
+
+
+def test_evaluate_roas_small_positive_fires() -> None:
+    """ROAS 0.01 is NOT 0: it is below the 2.0 fire level and must alert."""
+    cfg = _make_cfg()
+    evals = evaluate([_metric("Campana Baja", "roas", 0.01)], cfg)
+    assert len(evals) == 1
+    assert evals[0].level == CROSS_FIRE
+
+
+def test_evaluate_roas_zero_ignores_campaign_override() -> None:
+    """ROAS 0 stays silent even with a per-campaign override (Campana Alpha 3.0)."""
+    cfg = _make_cfg()
+    evals = evaluate([_metric("Campana Alpha", "roas", 0.0)], cfg)
+    assert evals == []
+
+
 def test_evaluate_skips_inactive_off_campaigns() -> None:
     """Estado rule: OFF (inactive) campaigns must NEVER alert.
 
