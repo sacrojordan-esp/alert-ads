@@ -447,8 +447,9 @@ Confirmed alert semantics to be built into the threshold/FSM design:
 
 1. **Re-alert policy**: fire on **crossing** the threshold AND send a **periodic reminder**
    (e.g. every 1h) while the violation persists. Not on every check.
-2. **Resolution message**: YES — send a "resolved" message when the metric returns inside the
-   threshold (closes the incident cycle).
+2. **Resolution message**: NO (later product decision) — the incident closes to OK
+   **silently** when the metric returns inside the threshold; no "resolved" message
+   is sent (see §5 and commit "Corregido RESOLVED").
 3. **Hysteresis**: YES — two levels (fire above threshold, resolve below a lower rearm level) to
    avoid flapping.
 4. **Per-metric thresholds** (confirmed, value clarified):

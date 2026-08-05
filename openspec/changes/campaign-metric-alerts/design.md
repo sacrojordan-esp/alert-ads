@@ -280,12 +280,14 @@ def transition(state: IncidentState, eval: RuleEval,
 @dataclass(frozen=True)
 class SendResult:
     ok: bool
+    http_status: int | None
+    error: str | None
     attempts: int
-    telegram_error: str | None
 
 def format_message(event: IncidentEvent) -> str          # HTML markup per spec §6
 def send_telegram(event: IncidentEvent, *, bot_token: str, chat_id: str,
-                  timeout: int, retries: int, backoff_base_seconds: float) -> SendResult
+                  timeout: int, retries: int, backoff_base_seconds: float,
+                  client: httpx.Client | None = None) -> SendResult  # injectable client for tests (§7.2)
 ```
 
 **`scheduler.py`**

@@ -190,8 +190,9 @@ runtime `config` table in SQLite and no public config API.
 
 #### Scenario: Override a campaign threshold without code changes
 
-- GIVEN a config file containing `rules.default.cost_result_pen_threshold: 60`
-- WHEN the operator adds `rules.campaigns."Mi Campaña".cost_result_pen_threshold: 45`
+- GIVEN a config file containing `rules.default.cost_result_pen: { threshold: 60, direction: "above" }`
+- WHEN the operator adds
+  `rules.campaigns."Mi Campaña".cost_result_pen: { threshold: 45, direction: "above" }`
   and restarts/reloads the monitor
 - THEN the campaign "Mi Campaña" is evaluated against `45` while all other
   campaigns continue to use the default `60`
@@ -425,12 +426,16 @@ The thresholds and behavior live in a YAML file (default path e.g.
   - `retries`: integer, default `2` (total attempts = `retries + 1`).
   - `backoff_base_seconds`: float, default `2.0` (exponential: `base * 2^attempt`).
 - `telegram`:
-  - `bot_token_env`: env var holding the bot token, default `"TL_TOKEN"` (the
-    canonical deploy name; `main.py` also accepts the legacy `TELEGRAM_BOT_TOKEN`
-    as a defensive fallback).
-  - `chat_id_env`: env var holding the target chat id, default `"CHAT_ID"` (the
-    canonical deploy name; `main.py` also accepts the legacy `TELEGRAM_CHAT_ID`
-    as a defensive fallback).
+  - `bot_token_env`: env var holding the bot token. The shipped
+    `config.example.yaml` sets `"TL_TOKEN"` (the canonical deploy name injected
+    by `compose.yaml` via `env_file: .env`; `main.py` also accepts the legacy
+    `TELEGRAM_BOT_TOKEN` as a defensive fallback). When the `telegram` section is
+    omitted entirely, `config.py` falls back to the legacy
+    `"TELEGRAM_BOT_TOKEN"` default.
+  - `chat_id_env`: env var holding the target chat id. The shipped
+    `config.example.yaml` sets `"CHAT_ID"` (`main.py` also accepts the legacy
+    `TELEGRAM_CHAT_ID` as a defensive fallback); omitted section defaults to
+    `"TELEGRAM_CHAT_ID"`.
 - `rules`:
   - `default`: metrics:
     - `cost_result_pen`: `threshold: 60`, `direction: "above"` (fires when PEN
@@ -641,8 +646,11 @@ measurement unit:
 
 **Send-failure handling:**
 
-- On HTTP/network error or a non-`ok` Telegram response, the notifier MUST retry
-  with a short backoff (bounded attempts, e.g. 2 retries).
+- On HTTP/network error, timeout, or HTTP server error (5xx), the notifier MUST
+  retry with a short backoff (bounded attempts, e.g. 2 retries). A non-`ok`
+  Telegram API response (e.g. bad token / chat) is NOT retried: the API-level
+  failure is recorded and the send stops (`attempts=1`), since retrying cannot
+  fix it.
 - Only on confirmed-successful send does the notifier signal the store to update
   `last_notified_at` (and increment `reminders_sent`). A failed send MUST NOT
   advance `last_notified_at`, so the next check re-attempts the pending

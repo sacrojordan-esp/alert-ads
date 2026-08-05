@@ -53,8 +53,10 @@ application itself.
   without continuously watching the dashboard.
 - **As a campaign operator,** I want to be alerted when ROAS drops below 2 (or the
   configured threshold), so I can protect return on ad spend early.
-- **As a campaign operator,** I want a recovery ("resolved") message when the metric
-  comes back inside the threshold, so I know the incident is closed.
+- ~~**As a campaign operator,** I want a recovery ("resolved") message when the metric
+  comes back inside the threshold, so I know the incident is closed.~~ **SUPERSEDED
+  by product decision (commit "Corregido RESOLVED"): resolved messages are
+  disabled — the incident closes to OK silently.**
 - **As a campaign operator,** I want periodic reminders while a violation persists
   (so I do not rely on a single first-fire alert), but **not** a message on every
   5-minute check.
