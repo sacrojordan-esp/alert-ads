@@ -28,8 +28,8 @@ def test_load_config_from_example() -> None:
     assert cfg.http.timeout_seconds == 15
     assert cfg.http.retries == 2
     assert cfg.http.backoff_base_seconds == 2.0
-    assert cfg.telegram.bot_token_env == "TELEGRAM_BOT_TOKEN"
-    assert cfg.telegram.chat_id_env == "TELEGRAM_CHAT_ID"
+    assert cfg.telegram.bot_token_env == "TL_TOKEN"
+    assert cfg.telegram.chat_id_env == "CHAT_ID"
     assert cfg.reminder_interval_minutes == 60
     assert "cost_result_pen" in cfg.default_rules
     assert "roas" in cfg.default_rules
