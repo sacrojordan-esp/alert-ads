@@ -76,7 +76,7 @@ alert-monitor/
 ├── normalizer.py                # Raw rows → canonical numeric metrics (decimals, currency, ^ conversion).
 ├── store.py                     # SQLite wrapper: snapshots, failed_fetches, incident_state, notifications.
 ├── rules.py                     # Effective-threshold resolution (default + per-campaign override) + evaluation.
-├── fsm.py                       # Pure incident state machine → events (FIRED/REMINDER/RESOLVED).
+├── fsm.py                       # Pure incident state machine → events (FIRED/REMINDER/NONE).
 ├── notifier.py                  # Telegram Bot API sender with retry + success reporting.
 ├── scheduler.py                 # APScheduler wiring + per-check exception isolation.
 ├── config.example.yaml          # Documented YAML template with placeholders (committed).
@@ -163,9 +163,11 @@ def fetch_html(url: str, *, timeout: int, retries: int,
 class SelectorConfig:
     table_css: str
     header_cell: str
-    account_cell: str          # e.g. 'td.cuenta-cell'
-    estado_cell: str           # e.g. 'td.estado-cell'
-    roas_low_marker: str       # e.g. 'roas-bajo'
+    account_cell: str            # e.g. 'td.cuenta-cell'
+    inactive_row_marker: str     # e.g. 'inactive-row' — row-level OFF marker (any cell
+                                 # carrying the class ⇒ row inactive). The old
+                                 # 'td.estado-cell' status column is gone from the page.
+    roas_low_marker: str         # e.g. 'roas-bajo'
 
 @dataclass(frozen=True)
 class RawRow:
@@ -174,7 +176,10 @@ class RawRow:
     cost_result_usd_text: str | None
     cost_result_pen_text: str | None
     roas_text: str | None
-    status: str
+    importe_text: str | None     # raw 'Importe' cell text (col 6 of the live grid)
+    status: str                  # 'estado-activo' | 'estado-inactivo'; derived from the
+                                 # row-level inactive-row marker (ANY cell carrying the
+                                 # class ⇒ estado-inactivo), not from a status column
     raw: str
 
 class ParseError(Exception): ...
@@ -254,7 +259,8 @@ class IncidentState:
 
 @dataclass(frozen=True)
 class IncidentEvent:
-    kind: str                   # 'FIRED' | 'REMINDER' | 'RESOLVED' | 'NONE'
+    kind: str                   # 'FIRED' | 'REMINDER' | 'NONE'  (RESOLVED removed by
+                                # product decision — cross-resolve closes silently to OK)
     campaign: str
     metric: str
     value: float
@@ -350,8 +356,8 @@ Levels per `RuleSpec`:
 | `FIRED` | `cross-fire` AND `elapsed >= reminder_interval_minutes` | `REMINDER`; reminders_sent+=1; update last_notified_at | `FIRED` |
 | `FIRED` | `cross-fire` AND `elapsed < reminder_interval_minutes` | cooldown → `NONE` | `FIRED` |
 | `FIRED` | `in-hysteresis` | `NONE` (stay FIRED, hysteresis band) | `FIRED` |
-| `FIRED` | `cross-resolve` | `RESOLVED` (set resolved_at) | `RESOLVED` → immediately `OK` after event emitted |
-| `RESOLVED` | (transient, only between event emission and persist) | `NONE` | `OK` |
+| `FIRED` | `cross-resolve` | **no event** (resolved messages disabled by product decision); state closes to `OK` silently; set `resolved_at` | `OK` |
+| `RESOLVED` | (transient internal state, legacy) | `NONE` | `OK` |
 
 ### 4.3 Pseudocode of `transition`
 
@@ -370,9 +376,9 @@ def transition(state, eval, now, reminder_interval_minutes):
     elif state.state == "FIRED":
         elapsed = now - state.last_notified_at        # minutes
         if level == "cross-resolve":
-            event = RESOLVED(...)
-            next = IncidentState("RESOLVED", resolved_at=now, last_notified_at=now,
-                                 ...); next.state = "OK"   # emitted then closes
+            event = NONE                                    # resolved messages disabled
+            next = state.copy(resolved_at=now, updated_at=now)
+            next.state = "OK"                               # silent close, no event
         elif level == "in-hysteresis":
             next = state                               # flapping guard, no message
         elif level == "cross-fire" and elapsed >= reminder_interval_minutes:
@@ -380,7 +386,7 @@ def transition(state, eval, now, reminder_interval_minutes):
             next = state.copy(reminders_sent += 1, last_notified_at=now, updated_at=now)
         else:                                          # cross-fire but cooldown, OR within (below fire but above resolve)
             next = state                               # dedup / no-op
-    else:                                              # RESOLVED (transient)
+    else:                                              # RESOLVED (transient internal state, legacy)
         next = IncidentState("OK", ...)
 
     return event, next
@@ -398,7 +404,7 @@ def transition(state, eval, now, reminder_interval_minutes):
   `Store.compare_and_swap_incident(...)` (a `BEGIN IMMEDIATE` transactional
   read-modify-write) at each check — see spec §2 schema.
 - On restart, `load_incidents()` restores every `(campaign, rule_id, metric)` row, so
-  no duplicate FIRED and no stale RESOLVED are emitted (AC #10).
+  no duplicate FIRED is emitted and no stale resolution bookkeeping appears (AC #10).
 
 ---
 
@@ -513,7 +519,8 @@ tested with `pytest` against HTML/eval fixtures. These are pure and cheap to tes
   - AC #3 elapsed < reminder cadence → `NONE` (cooldown); elapsed >= cadence →
     `REMINDER`, and stays FIRED.
   - AC #4 in-hysteresis (e.g. 62, between 54 and 60) → `NONE`; value < resolve
-    level → `RESOLVED` and closes to OK.
+    level → silent close to OK (no RESOLVED event — messages disabled by product
+    decision).
   - AC #8 ROAS below 2 fires an alert.
 - **`test_rules.py`** — default vs override resolution (AC #9): campaign override
   applies, others keep default.
@@ -573,7 +580,8 @@ are the correctness-critical and cheapest-to-test surface.
     - `curl -s http://177.7.32.52:5001/main-content | head -c 500` to confirm reachability;
     - observe the daemon log for `rows=N ... events=...`;
     - trigger a synthetic incident by temporarily lowering a campaign threshold and
-      confirm a FIRED/REMINDER/RESOLVED Telegram sequence; revert the threshold.
+      confirm a FIRED → REMINDER Telegram sequence (no RESOLVED message — the
+      close is silent), then revert the threshold.
 
 ---
 

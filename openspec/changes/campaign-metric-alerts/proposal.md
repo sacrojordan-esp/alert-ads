@@ -82,7 +82,9 @@ application itself.
     thresholds.
 - **Incident state machine (FSM):** per campaign/metric states
   `OK → FIRED → RESOLVED`, with cooldown, hysteresis, dedup, and reminder logic.
-- **Telegram notifier:** Bot API notifications for fire, remind, and resolve events.
+- **Telegram notifier:** Bot API notifications for fire and remind events (a
+  resolved incident closes to OK silently — no message; resolved notifications
+  removed by product decision).
 - **SQLite snapshot store:** persisted current status/metrics for state continuity
   and auditability across restarts.
 - **Scheduler:** APScheduler (or cron) driving the polling loop.
@@ -93,8 +95,9 @@ application itself.
 
 1. **Re-alert:** alert when crossing the threshold (OK→FIRED) **and** periodic
    reminder (~every 1h) while the violation persists. **Not** on every check.
-2. **Resolution:** yes — send a "resolved" message when the metric returns within
-   the threshold (closes the incident cycle).
+2. **Resolution:** yes — the incident closes to **OK silently** when the metric
+   returns within the threshold. No "resolved" message is sent: resolved messages
+   are disabled by product decision (commit "Corregido RESOLVED").
 3. **Hysteresis:** two levels — fire above the threshold; resolve after falling back
    below a lower level (avoids flapping).
 4. **Default thresholds:**
@@ -132,8 +135,9 @@ application itself.
   last notification, **ENTONCES** a periodic reminder is sent; repeated while the
   violation persists, never more often than the reminder cadence.
 - **DADO** a FIRED incident with the metric still above the fire level, **CUANDO**
-  the metric drops **below the lower (resolve) level**, **ENTONCES** a RESOLVED
-  message is sent and the incident transitions to OK.
+  the metric drops **below the lower (resolve) level**, **ENTONCES** the incident
+  transitions to OK **silently** — no RESOLVED message is sent (resolved messages
+  disabled by product decision).
 - **DADO** a value in USD (`$`) for cost/result, **CUANDO** it is evaluated,
   **ENTONCES** it is converted to `S/` with `$ × 3.5` before the threshold check.
 - **DADO** a `cost/result` value displayed with a comma decimal (e.g. `$ 2,78`),
@@ -148,7 +152,7 @@ application itself.
   config file without editing code.
 - **DADO** a persisted incident, **CUANDO** the monitor process restarts, **ENTONCES**
   the incident state (OK/FIRED/RESOLVED, dedup timestamps) is restored so no
-  duplicate alert fires and no stale resolve is emitted.
+  duplicate alert fires and no stale resolution bookkeeping is emitted.
 
 ---
 

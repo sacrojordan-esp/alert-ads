@@ -32,8 +32,8 @@ all `>=` the design minimums. Full `pip install -r` succeeds (PASS).
 **Files:** `alert-monitor/.gitignore`, `alert-monitor/.env.example`, `alert-monitor/config.example.yaml`
 **Status:** complete — `implemented`
 **Details:** `.gitignore` excludes `.venv/`, `*.db`, `.env`, `config.yaml` (NOT the
-example), `__pycache__/`, `*~`. `.env.example` documents `TELEGRAM_BOT_TOKEN`,
-`TELEGRAM_CHAT_ID`, `CONFIG_PATH` (placeholder only, no secrets). `config.example.yaml`
+example), `__pycache__/`, `*~`. `.env.example` documents `TL_TOKEN`,
+`CHAT_ID`, `CONFIG_PATH` (placeholder only, no secrets). `config.example.yaml`
 mirrors spec §3 schema (target url+source.html_url, poll_interval 5, jitter 30, http
 timeout/retries/backoff, telegram env names, rules.default cost_result_pen 60 above /
 roas 2.0 below, reminder_interval 60, resolve_factor 0.9, rules.campaigns Alpha/Beta)
@@ -68,7 +68,7 @@ exponential backoff `base * 2^attempt`; non-2xx → failed result; returns `ok`,
 `alert-monitor/tests/fixtures/main_content_empty.html`, `alert-monitor/tests/test_parser.py`
 **Status:** complete — `implemented`
 **Details:** frozen `SelectorConfig`, `RawRow`, `ParseError`, `default_selectors()`
-(`td.cuenta-cell`, `td.estado-cell estado-activo|inactivo`, `roas-bajo`, `<th>`),
+(`td.cuenta-cell`, the row-level `inactive-row` OFF marker, `roas-bajo`, `<th>`),
 `parse_rows` with BeautifulSoup `features="lxml"`. Grid-position-aware row walk
 propagates account across `rowspan` Cuenta cells (AC #7), maps columns from header,
 collects status, records raw HTML; raises `ParseError` on structural mismatch.
@@ -204,8 +204,8 @@ resolution (Campana Alpha 45 vs default 60; Campana Beta ROAS 2.5) and level mat
 # 1); dedup (2nd cross-fire within cooldown → NONE, AC #2); cooldown/reminder cadence
 
 (reminder only when elapsed >= interval, `reminders_sent += 1`, AC #3); hysteresis band
-(no resolve between fire and resolve, AC #4); single RESOLVED then closes to OK (AC #8
-ROAS). `IncidentKey`, `IncidentState`, `IncidentEvent` dataclasses live here. 10 tests
+(no resolve between fire and resolve, AC #4); silent close to OK on cross-resolve
+(no RESOLVED message — product decision; AC #8 ROAS). `IncidentKey`, `IncidentState`, `IncidentEvent` dataclasses live here. 10 tests
 PASS.
 
 ### T10. Restart-restore test (AC #10)

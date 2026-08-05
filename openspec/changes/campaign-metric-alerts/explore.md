@@ -220,14 +220,15 @@ States and transitions for dedup/cooldown decisions:
   while condition persists.
 - **FIRED_NOTIFY_DUE** — still violated and (re)notify cooldown elapsed → resend a
   *reminder* (not a duplicate).
-- **RESOLVED** — threshold no longer crossed → send a single "RESOLVED" message and return
-  to OK.
+- **RESOLVED** — threshold no longer crossed → the incident closes to OK **silently**
+  (no message; resolved messages are disabled by product decision, commit "Corregido
+  RESOLVED").
 
 Key decisions implemented in this layer:
 
-1. **Deduplication**: only notify on state transitions `OK→FIRED` and (if chosen)
-  `FIRED→RESOLVED`. Continuous violation while already `FIRED` produces **no** new message
-  (unless a periodic reminder is enabled).
+1. **Deduplication**: only notify on state transition `OK→FIRED`. `FIRED→RESOLVED`
+   closes the incident silently — no new message. Continuous violation while already
+   `FIRED` produces **no** new message (unless a periodic reminder is enabled).
 2. **Cooldown / incident age**: within a `FIRED` incident, a *minimum repeat interval*
   (e.g. re-alert every 1h if it persists) prevents spam; the incident is considered "current"
    until it resolves. An optional **escalation** bumps severity on a longer interval.
@@ -236,7 +237,7 @@ Key decisions implemented in this layer:
    - counting threshold crossings within a window before firing.
    Recommended: **hysteresis** default, plus optional min-duration-before-fire.
 4. **Re-alert / resolution**: persistent problems → periodic reminders; when the metric
-   returns to normal → one `RESOLVED` notification; never re-announce resolved.
+   returns to normal → close to OK silently (no message; never re-announce).
 
 ### Persistence
 
@@ -290,7 +291,7 @@ Later slices = 3,9,10,13,14 + hardened secret management.
 ### 7.1 Alert reliability
 
 Patterned in §5 state machine: dedup, cooldown/incident age, flapping guard (hysteresis +
-min-duration), re-alert on persistence, single RESOLVED. Also worth adding in MVP: an
+min-duration), re-alert on persistence, silent close on resolve (no message). Also worth adding in MVP: an
 optional **data freshness/liveness alert** (if a scrape fails repeatedly or a campaign
 disappears, notify the operator — "no data" is itself an anomaly).
 
@@ -416,7 +417,8 @@ architecture simplifies decisively:
 > - GET `http://177.7.32.52:5001/main-content` every 5 min (jitter + adaptive backoff on failure).
 > - Parse the **server-rendered HTML table** with `BeautifulSoup` (column/row selectors anchored to
 >   current class names, e.g. rows under the `<table>` and `<td class=countess-cell>` cells, the
->   `estado-cell` classes for State, `roas-bajo` marker, etc.). Keep selectors in one place.
+>   the row-level `inactive-row` class marking OFF campaigns (the old Estado column is
+>   gone from the page), `roas-bajo` marker, etc.). Keep selectors in one place.
 > - **No headless browser (Playwright) required** — the fragment is server-rendered plain HTML, no
 >   client-side rendering. Playwright stays only as a documented fallback should a future
 >   third-party JSON-scraped feed or JS-only table appear.

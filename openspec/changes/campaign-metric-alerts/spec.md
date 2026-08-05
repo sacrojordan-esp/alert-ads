@@ -15,9 +15,11 @@ This change introduces a **detached, independent monitor** that:
   the dashboard frontend already refreshes via htmx every 30s);
 - normalizes and persists the metrics locally;
 - evaluates configurable per-campaign thresholds; and
-- pushes **Telegram** alerts on threshold crossings (FIRED), periodic
-  reminders while a violation persists (REMINDER), and recovery messages
-  when the metric returns inside the threshold (RESOLVED).
+- pushes **Telegram** alerts on threshold crossings (FIRED) and periodic
+  reminders while a violation persists (REMINDER). When the metric returns
+  inside the threshold the incident closes to **OK silently** — resolved
+  messages are disabled by product decision, so no RESOLVED notification is
+  sent.
 
 The monitor is fully external: it **does not modify, restart, or depend on** the
 head of the Flask application. Its only interaction with the dashboard is an
@@ -115,15 +117,21 @@ brittle and may change.
 
 #### Scenario: Parse the observed table structure
 
-- GIVEN a `/main-content` fragment with the observed `<table>` structure —
-  header `<th>` cells, `<td class="cuenta-cell">` with `rowspan`, status cells
-  `<td class="estado-cell estado-activo|estado-inactivo">`, and a `roas-bajo`
-  marker class on ROAS cells
+- GIVEN a `/main-content` fragment with the observed `<table>` structure — a
+  TWO-LEVEL header (row 1: group cells `Campaña-`/`Cuenta`/`Importe`/`ROAS`/
+  `REVISION`/`NOTAS` with `rowspan=2`, plus `FACEBOOK`/`SHOPIFY` with
+  `colspan=2`; row 2: `RESULT`/`C/R` sub-columns), `<td class="cuenta-cell">`
+  with `rowspan`, and a `roas-bajo` marker class on ROAS cells
+- AND the `C/R` sub-column under FACEBOOK is the cost/result column, while the
+  `C/R` under SHOPIFY is a different derived metric and MUST be ignored
+- AND an OFF campaign row is signalled by the `inactive-row` CSS class on any
+  cell of the row (the old `td.estado-cell` status column is gone from the page)
 - WHEN the parser ingests the fragment
 - THEN it emits one canonical record per child row, propagating the account
   across `rowspan`-merged Cuenta cells
-- AND each record carries campaign, account, and the per-metric numeric values
-  with currency tags
+- AND each record carries campaign, account, the per-metric numeric values
+  (cost/result, ROAS, Importe) with currency tags, and the row status derived
+  from the `inactive-row` marker
 
 ### Requirement: Value normalization (currency, decimals, rowspan)
 
@@ -193,12 +201,14 @@ runtime `config` table in SQLite and no public config API.
 
 The system MUST track a per-rule incident state (per campaign + metric + rule_id)
 through the states and transitions defined in §4, specifically
-`OK → FIRED → RESOLVED → OK` (with the firing/reminder/cooling logic and
-hysteresis levels defined in §4). The state machine MUST guarantee:
+`OK → FIRED → (RESOLVED transient) → OK`. `RESOLVED` persists **only as an
+internal machine state**; no RESOLVED event or message is emitted. The state
+machine MUST guarantee:
 
 - dedup: no duplicate FIRED on consecutive in-threshold checks;
 - cooldown: no reminder more often than the configured reminder cadence; and
-- single RESOLVED per incident close, with no re-announcement.
+- silent close: a resolved incident transitions FIRED → OK with **no
+  notification** (resolved messages are disabled by product decision).
 
 #### Scenario: No duplicate FIRED on consecutive violating checks
 
@@ -236,18 +246,19 @@ level; ROAS resolves when it rises back above the resolve level. Separate
 - GIVEN a cost/result incident FIRED above the fire level (e.g. fire at 60)
 - WHEN the value drops to 62 (still above 60 but at/above the resolve band)
 - THEN the incident stays FIRED
-- AND no RESOLVED message is emitted
-- AND the incident only transitions to RESOLVED when the value drops below the
+- AND no message is emitted (hysteresis band)
+- AND the incident only closes to OK (silently) when the value drops below the
   resolve level
 
-### Requirement: Telegram notifications for FIRED, REMINDER, RESOLVED
+### Requirement: Telegram notifications for FIRED and REMINDER
 
-The system MUST send Telegram Bot API messages for three event types — FIRED
-(threshold crossing), REMINDER (persistent violation), and RESOLVED (recovery) —
-using a bot token and chat id read from environment variables. The message
-formats and the send-failure handling MUST follow §6. Sends MUST be tracked in
-SQLite (`last_notified_at`) so failures can be retried and idempotency is
-maintained.
+The system MUST send Telegram Bot API messages for the two notification event
+types — FIRED (threshold crossing) and REMINDER (persistent violation) — using a
+bot token and chat id read from environment variables. RESOLVED messages were
+removed by product decision: the incident closes to OK silently and emits no
+notification. The message formats and the send-failure handling MUST follow §6.
+Sends MUST be tracked in SQLite (`last_notified_at`) so failures can be retried
+and idempotency is maintained.
 
 #### Scenario: A FIRED alert is delivered to Telegram
 
@@ -261,8 +272,9 @@ maintained.
 
 The system MUST restore incident state (OK/FIRED/RESOLVED) and notification
 timestamps from SQLite when the process restarts, so that a restart does not
-re-fire an already-FIRED incident, does not send a stale RESOLVED, and does not
-reset reminder cadence incorrectly.
+re-fire an already-FIRED incident, does not emit stale resolution bookkeeping
+(resolved messages are disabled by product decision), and does not reset
+reminder cadence incorrectly.
 
 #### Scenario: Restart does not duplicate alerts
 
@@ -292,8 +304,8 @@ single-responsibility units. Data flows in a one-way pipeline per check.
 | `normalizer` | Convert raw row records into canonical numeric metrics: parse comma decimals, tag currency, apply `$ × 3.5 → S/` conversion, propagate rowspan accounts; output normalized campaign metrics. |
 | `store` | Thin SQLite persistence wrapper over the §2 schema; write snapshots, read/write incident state and notification timestamps; thread-safe for the single-process MVP. |
 | `rules_engine` / `threshold` | Given normalized metrics and the loaded `rules`, evaluate each campaign/metric against its effective threshold (default or override) with the correct direction (`above` for cost/result, `below` for ROAS); emit an evaluation result (within / cross-fire / in-hysteresis) per rule. |
-| `fsm` / `incident` | Pure logic for the §4 state machine: maintain per-rule state, apply hysteresis, cooldown, dedup, and reminder cadence; emit discrete events (`FIRED`, `REMINDER`, `RESOLVED`) to be notified. |
-| `notifier` / `telegram` | Send Telegram Bot API messages per §6; read `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from env; handle send failures (retry); report success/failure so the store can update `last_notified_at`. |
+| `fsm` / `incident` | Pure logic for the §4 state machine: maintain per-rule state, apply hysteresis, cooldown, dedup, and reminder cadence; emit discrete events (`FIRED`, `REMINDER`, `NONE`) to be notified. |
+| `notifier` / `telegram` | Send Telegram Bot API messages per §6; read `TL_TOKEN` and `CHAT_ID` from env (the canonical deploy names injected by `compose.yaml` via `env_file: .env`; `main.py` also accepts the legacy `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` names as a defensive fallback); handle send failures (retry); report success/failure so the store can update `last_notified_at`. |
 | `scheduler` | Drive the pipeline on the configured cadence with jitter (APScheduler in daemon mode, or a trivial loop for cron mode); catch per-check exceptions so one bad check does not kill the process. |
 
 **Data-flow pipeline per check:**
@@ -327,8 +339,8 @@ single-responsibility units. Data flows in a one-way pipeline per check.
             └──────────────────────────────┬──────────────────────────────┘
                                            ▼
             ┌─────────────────────────────────────────────────────────────┐
-            │  FSM / INCIDENT → OK→FIRED→RESOLVED, cooldown, hysteresis,  │
-            │                  dedup, reminder cadence → events           │
+            │  FSM / INCIDENT → OK→FIRED→OK (silent close on resolve),      │
+            │                  cooldown, hysteresis, dedup, reminders       │
             └------------------┬──────────────────────────────────────────┘
                                ▼
             ┌─────────────────────────────────────────────────────────────┐
@@ -413,8 +425,12 @@ The thresholds and behavior live in a YAML file (default path e.g.
   - `retries`: integer, default `2` (total attempts = `retries + 1`).
   - `backoff_base_seconds`: float, default `2.0` (exponential: `base * 2^attempt`).
 - `telegram`:
-  - `bot_token_env`: env var holding the bot token, default `"TELEGRAM_BOT_TOKEN"`.
-  - `chat_id_env`: env var holding the target chat id, default `"TELEGRAM_CHAT_ID"`.
+  - `bot_token_env`: env var holding the bot token, default `"TL_TOKEN"` (the
+    canonical deploy name; `main.py` also accepts the legacy `TELEGRAM_BOT_TOKEN`
+    as a defensive fallback).
+  - `chat_id_env`: env var holding the target chat id, default `"CHAT_ID"` (the
+    canonical deploy name; `main.py` also accepts the legacy `TELEGRAM_CHAT_ID`
+    as a defensive fallback).
 - `rules`:
   - `default`: metrics:
     - `cost_result_pen`: `threshold: 60`, `direction: "above"` (fires when PEN
@@ -444,8 +460,8 @@ http:
   backoff_base_seconds: 2.0
 
 telegram:
-  bot_token_env: "TELEGRAM_BOT_TOKEN"
-  chat_id_env: "TELEGRAM_CHAT_ID"
+  bot_token_env: "TL_TOKEN"
+  chat_id_env: "CHAT_ID"
 
 rules:
   default:
@@ -489,11 +505,11 @@ deterministic given the current persisted state plus the current evaluation.
 - `OK` — metric within threshold; no incident.
 - `FIRED` — threshold crossed and a FIRED alert has been sent; incident open and
   possibly being reminded.
-- `RESOLVED` — metric has returned inside the (hysteresis) resolve band; a single
-  RESOLVED message sent; the incident then returns to `OK` immediately after the
-  RESOLVED event is emitted and persisted. (RESOLVED is emitted as a transition
-  event; it need not be a long-lived persisted terminal state, but the spec keeps
-  it as an explicit event label so a "resolved" message is guaranteed once.)
+- `RESOLVED` — metric has returned inside the (hysteresis) resolve band. It
+  persists **only as an internal machine state**; no RESOLVED event or message is
+  emitted. On cross-resolve the incident closes to `OK` silently (`resolved_at`
+  is set for bookkeeping). This is a product decision (commit "Corregido
+  RESOLVED"): resolved messages were removed from the notifier.
 
 **Hysteresis levels:** each rule carries a `fire_level` (the configured threshold
 and direction) and a `resolve_level` derived from `resolve_factor`:
@@ -518,7 +534,7 @@ since `last_notified_at`; outputs: (event, next state)):
 | `FIRED` | value still at/above fire level (check N) | **dedup**: no new FIRED; no event this check | `FIRED` |
 | `FIRED` | value still violating and `elapsed >= reminder_interval_minutes` | send `REMINDER`; `reminders_sent += 1`; update `last_notified_at` | `FIRED` |
 | `FIRED` | value still violating and `elapsed < reminder_interval_minutes` | **cooldown**: no message, update nothing | `FIRED` |
-| `FIRED` | value drops below resolve level | send `RESOLVED`; set `resolved_at` | `RESOLVED` → `OK` (immediately after event emitted) |
+| `FIRED` | value drops below resolve level (cross-resolve) | **no event** (resolved messages disabled by product decision); state closes to `OK` silently; set `resolved_at` | `OK` |
 | `FIRED` | value between resolve level and fire level (hysteresis band) | **no resolution, no new fire**: stay FIRED, no message | `FIRED` |
 
 Rules enforced by the FSM:
@@ -527,8 +543,9 @@ Rules enforced by the FSM:
   re-send FIRED.
 - **Cooldown/reminder cadence**: REMINDER only when `elapsed >= reminder_interval_minutes`;
   never more often than that.
-- **Single RESOLVED**: RESOLVED is sent exactly once as the incident closes; no
-  re-announcement.
+- **Silent resolution**: resolved messages are disabled by product decision — a
+  cross-resolve closes the incident to `OK` silently (no event, no message);
+  the internal `RESOLVED` state remains only as transient machine state.
 - **Hysteresis**: resolution requires the lower resolve level (or higher, for
   ROAS), not merely a return below the fire level.
 - **Restart continuity**: state and timestamps persist in `incident_state`
@@ -546,16 +563,22 @@ The parser MUST extract, from each table row, the canonical fields:
 | `cost_result_usd` | `float?` | cost/result in USD parsed from the `$`-labelled cell (comma-decimal normalized). |
 | `cost_result_pen` | `float?` | cost/result in PEN from the `S/`-labelled cell). |
 | `roas` | `float?` | ROAS numeric value. |
-| `status` | `str` | from status cell class `estado-activo` / `estado-inactivo` (or the displayed status text). |
+| `importe` | `str` | raw "Importe" cell text (column 6 of the live grid), passed through unprocessed. |
+| `status` | `str` | row state derived from the `inactive-row` marker: `estado-inactivo` if ANY cell of the row carries the class, else `estado-activo`. (The old `td.estado-cell` status column is gone from the page.) |
 | `raw` | `str` | full raw row HTML / cell text for auditability. |
 
 **Selectors (current observed structure — reference, maintained in one place):**
 
 - table: the `<table>` inside the `/main-content` fragment;
-- header row: `<th>` cells (used to map column order);
+- header: the TWO-LEVEL header row set — row 1 group cells (`Campaña-`/`Cuenta`/
+  `Importe`/`ROAS`/`REVISION`/`NOTAS` with `rowspan=2`; `FACEBOOK`/`SHOPIFY`
+  with `colspan=2`) plus row 2 sub-columns (`RESULT`/`C/R`). The FACEBOOK `C/R`
+  sub-column (`th-fb`) is the cost/result column; the SHOPIFY `C/R` is a
+  different derived metric and is ignored;
 - account cell: `<td class="cuenta-cell">` possibly with `rowspan`;
-- status cell: `<td class="estado-cell estado-activo">` or
-  `<td class="estado-cell estado-inactivo">`;
+- OFF marker: the `inactive-row` CSS class applied per-row (first campaign cell
+  and cost/importe cells alike). Any cell carrying the class ⇒ row is
+  `estado-inactivo`;
 - ROAS cell with the low-ROAS marker class `roas-bajo`; and
 - cost cells carrying currency labels `$` (USD) and `S/` (PEN).
 
@@ -567,18 +590,27 @@ separator and a dot as grouping separator (e.g. `$ 10,89 → 10.89`; `$ 1.234,56
 
 **Structural validation:** if the fragment lacks the expected table/header shape,
 the parser MUST fail the check explicitly (persist a failed snapshot with a clear
-error) rather than emit partial or silently-wrong rows.
+error) rather than emit partial or silently-wrong rows. **Observability:** the two
+anchors are load-bearing, so the parser MUST log a WARNING when (a) no
+`cost_result` column could be mapped from the two-level header (cost alerts would
+otherwise be silently disabled), or (b) no `inactive-row` marker appears on any
+parsed row (a marker regression would silently flip OFF campaigns back to
+active).
 
 ### 6. Telegram notifier contract
 
 The notifier MUST send messages over the Telegram **Bot API** using the bot token
 and chat_id from the environment variables named in `telegram.bot_token_env` /
-`telegram.chat_id_env` (defaults `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`).
+`telegram.chat_id_env` (canonical deploy names `TL_TOKEN` / `CHAT_ID`, injected
+by `compose.yaml` via `env_file: .env`). `main.py` also accepts the legacy
+`TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` names as a defensive fallback.
 
 **Call:** `POST https://api.telegram.org/bot<token>/sendMessage` with
 form/JSON body `{ chat_id, text, parse_mode: "HTML", disable_web_page_preview: true }`.
 
-**Message formats (HTML markup):**
+**Message formats (HTML markup) — FIRED and REMINDER only.** RESOLVED messages
+were removed by product decision (commit "Corregido RESOLVED"); the notifier has
+no template for them.
 
 FIRED (metric exceeds threshold):
 
@@ -590,23 +622,22 @@ Estado: {status}
 ⏱ {check_ts}
 ```
 
-REMINDER (violation persists, ≥ cadence):
+REMINDER (violation persists, ≥ cadence) — exactly 3 lines:
 
 ```
-🔁 *RECORDATORIO* — {campaign}
-Métrica: {metric_label} ({metric_value})
-Umbral: {threshold} {currency}
-Incidente activo desde: {fired_at}
+🔁 *RECORDATORIO*
+{campaign}
+ROAS 1.47 < 2
 ```
 
-RESOLVED (metric returns inside resolve level):
+The third line is the metric-specific comparison, always in the operator's
+measurement unit:
 
-```
-✅ *RESUELTO* — {campaign}
-Métrica: {metric_label} ({metric_value})
-Umbral: {threshold} {currency}
-Resuelto a las: {checked_ts}
-```
+- ROAS (below-threshold signal, no currency): `ROAS {value} < {threshold}`, e.g.
+  `ROAS 1.47 < 2`.
+- cost/result (above-threshold): ALWAYS the PEN (soles) equivalent — e.g.
+  `S/.80 > S/.60` — NEVER `$`. A USD event is converted (value AND threshold)
+  with `FX_USD_TO_PEN = 3.5` before rendering.
 
 **Send-failure handling:**
 
@@ -629,8 +660,11 @@ Resuelto a las: {checked_ts}
   across restarts. If cron mode is used, the interval is scheduler-managed
   (cron) and `poll_interval_minutes` only documents the intended cadence.
 - **Environment variables (secrets, never committed):**
-  - `TELEGRAM_BOT_TOKEN`: Telegram bot token.
-  - `TELEGRAM_CHAT_ID`: target chat id (allowlist — only the operator's chat).
+  - `TL_TOKEN`: Telegram bot token (canonical deploy name, injected by
+    `compose.yaml` via `env_file: .env`).
+  - `CHAT_ID`: target chat id (allowlist — only the operator's chat).
+  - The legacy names `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` are still accepted
+    by `main.py` as a defensive fallback.
   - `CONFIG_PATH` (optional): path to the YAML config file.
   - `.env` file is gitignored; no token/chat id appears in the repo or config file.
 - **What MUST NOT be committed:** the SQLite database file, `.env`, the YAML
@@ -653,8 +687,9 @@ Resuelto a las: {checked_ts}
    REMINDER is sent; repeated while the violation persists, never more often than
    the reminder cadence.
 4. **DADO** a FIRED incident with the metric still at/above the fire level,
-   **CUANDO** the metric drops **below the lower (resolve) level**, **ENTONCES** a
-   RESOLVED message is sent and the incident closes.
+   **CUANDO** the metric drops **below the lower (resolve) level**, **ENTONCES**
+   the incident closes to OK **silently** — no RESOLVED message is sent (resolved
+   messages are disabled by product decision).
 5. **DADO** a value in USD (`$`) for cost/result, **CUANDO** it is evaluated,
    **ENTONCES** it is converted to `S/` with `$ × 3.5` before the threshold check.
 6. **DADO** a `cost/result` value displayed with a comma decimal (e.g. `$ 2,78`),
@@ -669,7 +704,8 @@ Resuelto a las: {checked_ts}
    config file without editing code.
 10. **DADO** a persisted incident, **CUANDO** the monitor process restarts,
     **ENTONCES** the incident state (OK/FIRED/RESOLVED, dedup timestamps) is
-    restored so no duplicate alert fires and no stale resolve is emitted.
+    restored so no duplicate alert fires and no stale resolution bookkeeping is
+    emitted.
 
 ---
 

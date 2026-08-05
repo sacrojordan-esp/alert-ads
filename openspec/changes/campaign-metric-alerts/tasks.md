@@ -59,7 +59,7 @@ design §8 build order (11 steps). Steps are grouped into three distinct workloa
 These are hard gates enforced by `.gitignore` (task T2) and review before every merge of any PR:
 
 - **Never commit** `monitor.db` / `*.db` (SQLite state).
-- **Never commit** `.env` (holds `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and real `config.yaml` path).
+- **Never commit** `.env` (holds `TL_TOKEN`, `CHAT_ID`, and real `config.yaml` path).
 - **Never commit** `config.yaml` if it references resolved secrets or real token/chat values; only
   `config.example.yaml` with placeholders is committed.
 - **Never commit** any fixture captured from the real live dashboard if it contains real campaign
@@ -88,8 +88,8 @@ without errors. `python --version` is `>= 3.10`.
 **Files:** `alert-monitor/.gitignore`, `alert-monitor/.env.example`, `alert-monitor/config.example.yaml`.
 **Depends:** T1.
 **Description:** `.gitignore` must exclude `.venv/`, `*.db`, `.env`, `__pycache__/`, `*~`, and any
-`config.yaml` that is not the `.example`. `.env.example` documents `TELEGRAM_BOT_TOKEN=`,
-`TELEGRAM_CHAT_ID=`, `CONFIG_PATH=` with placeholder values only. `config.example.yaml` mirrors the
+`config.yaml` that is not the `.example`. `.env.example` documents `TL_TOKEN=`,
+`CHAT_ID=`, `CONFIG_PATH=` with placeholder values only. `config.example.yaml` mirrors the
 spec §3 example (target, poll/jitter, http, telegram env names, rules.default, reminder interval,
 resolve_factor 0.9, rules.campaigns) with placeholder values.
 **Verify:** `git status` shows no `.env`/`*.db`/`.venv` as tracked after they are created; an attempt
@@ -133,8 +133,8 @@ structured `FetchResult` with `http_status`, `attempts`, `error`, `ok`.
 `alert-monitor/tests/fixtures/main_content_empty.html`, `alert-monitor/tests/test_parser.py`.
 **Depends:** T3 (SelectorConfig shape).
 **Description:** Implement design §2/§3 + spec §5 `parser.py`: `SelectorConfig`, `RawRow`,
-`ParseError`, `default_selectors()` (anchored to `td.cuenta-cell`, `td.estado-cell
-estado-activo|inactivo`, `roas-bajo`, header `<th>`), and `parse_rows(html, selectors)` using
+`ParseError`, `default_selectors()` (anchored to `td.cuenta-cell`, the row-level
+`inactive-row` OFF marker, `roas-bajo`, header `<th>`), and `parse_rows(html, selectors)` using
 BeautifulSoup with `features="lxml"`. Propagate account across `rowspan` Cuenta cells; map columns
 from header; collect status; set `raw` row HTML. Raise `ParseError` on structural mismatch (fail
 fast, no silent partial rows).
@@ -188,11 +188,12 @@ effective threshold via `effective_threshold`.
 `transition(state, eval, now, reminder_interval_minutes) -> (IncidentEvent, IncidentState)` covering
 dedup (no 2nd FIRED on consecutive cross-fire), cooldown/reminder cadence (reminder only when
 `elapsed >= reminder_interval_minutes`, `reminders_sent += 1`), hysteresis band (no resolve between
-fire and resolve levels), single RESOLVED (RESOLVED emitted then immediate → OK). Notifier-timestamp
+fire and resolve levels), silent close to OK on cross-resolve (no RESOLVED message —
+RESOLVED remains an internal transient state). Notifier-timestamp
 advancement is delegated to the caller (the FSM returns a candidate next state). Pure/no-I/O.
 **Verify:** `python -m pytest tests/test_fsm.py -x` — mock-free cases for AC #1 (OK→FIRED on cross-fire),
 AC #2 (2nd cross-fire → NONE), AC #3 (cooldown < cadence → NONE; ≥ cadence → REMINDER), AC #4
-(hysteresis 62 stays FIRED; drop below resolve → RESOLVED closes to OK), and AC #8 (ROAS < 2 fires).
+(hysteresis 62 stays FIRED; drop below resolve → silent close to OK), and AC #8 (ROAS < 2 fires).
 <!-- sdd-owner: implementation -->
 
 ### T10. Restart-restore test wiring for incident state (AC #10) — ✅ PR1b implemented
@@ -213,8 +214,8 @@ Pure/DB-local fixture, no real data.
 
 **Files:** `alert-monitor/notifier.py`.
 **Depends:** T9 (`IncidentEvent`).
-**Description:** Implement `format_message(event)` producing the FIRED/REMINDER/RESOLVED HTML-markup
-templates from spec §6; `send_telegram(event, *, bot_token, chat_id, timeout, retries,
+**Description:** Implement `format_message(event)` producing the FIRED/REMINDER HTML-markup
+templates from spec §6 (RESOLVED templates were removed by product decision); `send_telegram(event, *, bot_token, chat_id, timeout, retries,
 backoff_base_seconds) -> SendResult` reading nothing from env directly (token/chat passed in, per
 design §2), POSTing `https://api.telegram.org/bot<token>/sendMessage` with `{chat_id, text,
 parse_mode:"HTML", disable_web_page_preview:true}`, bounded retry+backoff on failure. **Must be
@@ -274,15 +275,15 @@ exits 0; log shows `rows=... events=...` (or a clean failed-fetch audit if unrea
 gitignored if it references secrets); no committed secrets. Optional anonymization helper to refresh
 `tests/fixtures/*.html` from a real capture (must strip real campaign values).
 **Depends:** T13/T14.
-**Description:** Set real env secrets in gitignored `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`);
+**Description:** Set real env secrets in gitignored `.env` (`TL_TOKEN`, `CHAT_ID`);
 use a local `config.yaml` with `target.url = http://177.7.32.52:5001/`,
 `source.html_url = /main-content`. Verify: (1) `curl -s http://177.7.32.52:5001/main-content | head -c 500`
 confirms reachability; (2) run `python main.py` for ≥ one full cycle and observe `rows=N ... events=...`
 in the log; (3) temporarily lower a campaign threshold to force a synthetic incident, confirm a real
-FIRED → REMINDER (~1h cadence rule, at least FIRED + RESOLVED) Telegram sequence, then restore the
-threshold and confirm RESOLVED. Restart the process while FIRED and confirm no duplicate FIRED (AC #10).
+FIRED → REMINDER (~1h cadence rule) Telegram sequence; on threshold restore the incident closes
+silently (no RESOLVED message — product decision). Restart the process while FIRED and confirm no duplicate FIRED (AC #10).
 Unit test fixtures must be refreshed only from anonymized data; the raw real capture is never committed.
-**Verify:** end-to-end Telegram FIRED/REMINDER/RESOLVED observed for a synthetic incident; restart
+**Verify:** end-to-end Telegram FIRED/REMINDER observed for a synthetic incident; restart
 produces no duplicate; threshold restored to defaults and no residual incident in `incident_state`.
 <!-- sdd-owner: implementation -->
 
@@ -314,7 +315,7 @@ Each AC maps to how it is verified.
 | AC#1 | cost/result crosses ABOVE threshold → FIRED sent | `test_fsm.py` (OK→FIRED on cross-fire) + T15 e2e synthetic threshold drop |
 | AC#2 | No 2nd FIRED on consecutive violating checks | `test_fsm.py` (2nd cross-fire → NONE, dedup) + restart-restore test |
 | AC#3 | REMINDER ~1h cadence, never more often | `test_fsm.py` (cooldown < cadence → NONE; ≥ cadence → REMINDER) |
-| AC#4 | RESOLVED when below lower resolve level | `test_fsm.py` (hysteresis 62 stays FIRED; drop below resolve → RESOLVED→OK) + T15 e2e |
+| AC#4 | Incident closes silently when below lower resolve level | `test_fsm.py` (hysteresis 62 stays FIRED; drop below resolve → silent close to OK) + T15 e2e |
 | AC#5 | USD `$` converted to PEN with `× 3.5` | `test_normalizer.py` (`$ 10,89 → 38.115`) |
 | AC#6 | Comma decimal normalized (`$ 2,78 → 2.78`) | `test_normalizer.py` + `parse_comma_decimal` case |
 | AC#7 | `rowspan` Cuenta propagates to child rows | `test_parser.py` (synthetic fixture) |
