@@ -2,18 +2,25 @@
 
 Design contract (design.md §2/§3, spec §5):
 - ``SelectorConfig`` frozen dataclass holding the structural/class markers;
-- ``RawRow`` frozen dataclass (campaign, account, per-metric cell texts, status, raw);
+- ``RawRow`` frozen dataclass (campaign, account, per-metric cell texts, importe,
+  status, raw);
 - ``ParseError`` raised on structural mismatch (fail fast, no silent partial rows);
-- ``default_selectors()`` anchored to ``td.cuenta-cell``, ``td.estado-cell
-  estado-activo|estado-inactivo``, ``roas-bajo``, and header ``<th>``;
+- ``default_selectors()`` anchored to ``td.cuenta-cell``, the ``inactive-row`` marker
+  class (row-level OFF signal; the old ``td.estado-cell`` column is gone from the page),
+  ``roas-bajo``, and header ``<th>``;
 - ``parse_rows`` uses BeautifulSoup with ``features="lxml"``, propagates the account
-  across ``rowspan`` Cuenta cells, maps columns from the header row, and records the
-  ``raw`` row HTML.
+  across ``rowspan`` Cuenta cells, maps columns from the two-level header row, and
+  records the ``raw`` row HTML.
 
-Grid model: the header ``<th>`` row defines the columns. Body rows are walked with
-grid-position awareness: a ``<td class=cuenta-cell rowspan=N>`` occupies its grid
-column for the current and the next N-1 rows, so those continuation rows have one
-fewer physical cell and the cells after the Cuenta column re-align accordingly.
+Grid model: the header defines the columns. The live page uses a TWO-ROW header:
+row 1 holds the group cells (``Campaña-``/``Cuenta``/``Importe``/``ROAS``/``REVISION``/
+``NOTAS`` with ``rowspan=2`` plus ``FACEBOOK``/``SHOPIFY`` with ``colspan=2``); row 2
+holds the sub-columns ``RESULT``/``C/R`` under each group. The C/R sub-column under
+FACEBOOK (``th-fb``) is the cost/result column; the C/R under SHOPIFY (``th-shopify``)
+is ignored. Body rows are walked with grid-position awareness: a ``<td class=cuenta-cell
+rowspan=N>`` occupies its grid column for the current and the next N-1 rows, so those
+continuation rows have one fewer physical cell and the cells after the Cuenta column
+re-align accordingly.
 """
 
 from __future__ import annotations
@@ -38,7 +45,7 @@ class SelectorConfig:
     table_css: str = "table"
     header_cell: str = "th"
     account_cell: str = "td.cuenta-cell"
-    estado_cell: str = "td.estado-cell"
+    inactive_row_marker: str = "inactive-row"
     roas_low_marker: str = "roas-bajo"
 
 
@@ -51,8 +58,9 @@ class RawRow:
     cost_result_usd_text: Optional[str]
     cost_result_pen_text: Optional[str]
     roas_text: Optional[str]
-    status: str
-    raw: str
+    importe_text: Optional[str] = None
+    status: str = "estado-activo"
+    raw: str = ""
 
 
 def default_selectors() -> SelectorConfig:
@@ -98,43 +106,96 @@ def _normalize_header(text: str) -> str:
 
 
 def _column_role(header_text: str) -> Optional[str]:
-    """Map a header cell's normalized text to a canonical column role."""
+    """Map a header cell's normalized text to a canonical column role.
+
+    Used for the FIRST header row (base columns). Cost columns are normalized to the
+    generic ``cost_result`` role: the real page carries mixed currency PER CELL
+    (``$ 0,00`` vs ``S/ 33,25``), so the final USD/PEN routing happens on each body
+    cell's own symbol, not on the header text.
+    """
     t = _normalize_header(header_text)
-    # Currency marker checks happen on the raw text (before any '/' stripping).
-    is_pen = "s/" in t or "pen" in t
-    is_usd = "$" in t or "usd" in t
     if t in ("campaña", "campa\u00f1a", "campaign"):
         return "campaign"
     if t in ("cuenta", "account"):
         return "account"
     if "roas" in t:
         return "roas"
+    if "importe" in t or "import" in t:
+        return "importe"
     if "estado" in t or "status" in t:
         return "status"
     if "costo" in t or "cost" in t or "cpu" in t or "resultado por costo" in t:
-        if is_pen:
-            return "cost_result_pen"
-        if is_usd:
-            return "cost_result_usd"
-        # Ambiguous cost column: default to USD.
-        return "cost_result_usd"
+        return "cost_result"
     return None
 
 
-def _map_header_row(header_row: Tag) -> dict[int, str]:
-    """Return {grid column: role} from the header <th> cells."""
-    ths = header_row.find_all("th")
-    if not ths:
-        raise ParseError("table has no <th> header row")
+def _second_row_role(th: Tag) -> Optional[str]:
+    """Map a sub-column cell of the SECOND header row.
+
+    The FACEBOOK C/R sub-column is the cost/result column: it is identified by the
+    ``th-fb`` class plus ``C/R`` text or a "Coste/Resultado" title. The analogous C/R
+    under SHOPIFY (``th-shopify``) is a different derived metric and MUST be ignored.
+    """
+    classes = _class_names(th)
+    text = _normalize_header(th.get_text(" ", strip=True))
+    title = (th.get("title") or "").lower()
+    if "th-fb" in classes and ("c/r" in text or "coste" in title):
+        return "cost_result"
+    return None
+
+
+def _find_header_rows(table: Tag) -> List[Tag]:
+    """Return the consecutive ``<tr>`` rows that make up the table header.
+
+    The live page uses a two-row header (rowspan-2 group cells + a second row of
+    sub-columns); a simpler/older structure uses a single row. Returns every
+    consecutive row starting at the first ``<tr>`` that contains a ``<th>``.
+    """
+    header_rows: List[Tag] = []
+    for tr in table.find_all("tr"):
+        if tr.find("th") is not None:
+            header_rows.append(tr)
+        elif header_rows:
+            break
+    return header_rows
+
+
+def _map_header_rows(header_rows: List[Tag]) -> dict[int, str]:
+    """Return {grid column: role} combining the header rows.
+
+    The first row defines the base grid; its ``rowspan`` cells keep occupying their
+    columns, so the second row's sub-columns skip past them (e.g. FACEBOOK's C/R ends
+    up at grid column 3, not 0). An absent second row falls back to the first row only.
+    """
     mapping: dict[int, str] = {}
+    if not header_rows:
+        raise ParseError("table has no <th> header row")
+
+    first = header_rows[0]
+    occupied: set[int] = set()
     col = 0
-    for th in ths:
+    for th in first.find_all("th"):
+        span = _cell_span(th, "colspan")
+        if _cell_span(th, "rowspan") > 1:
+            occupied.update(range(col, col + span))
         role = _column_role(th.get_text(" ", strip=True))
         if role is not None:
             mapping[col] = role
-        col += _cell_span(th, "colspan")
+        col += span
+
+    for extra in header_rows[1:]:
+        col = 0
+        for th in extra.find_all("th"):
+            while col in occupied:
+                col += 1
+            span = _cell_span(th, "colspan")
+            role = _second_row_role(th)
+            if role is not None:
+                mapping[col] = role
+            col += span
+
     if "campaign" not in mapping.values():
-        raise ParseError("could not map a 'campaign' column from the header row")
+        raise ParseError("could not map a 'campaign' column from the header rows")
     return mapping
 
 
@@ -145,20 +206,19 @@ def _is_cuenta_cell(td: Tag, selectors: SelectorConfig) -> bool:
     return "cuenta-cell" in classes or any("cuenta" in c.lower() for c in classes)
 
 
-def _is_estado_cell(td: Tag, selectors: SelectorConfig) -> bool:
-    if _matches(td, selectors.estado_cell):
-        return True
-    return "estado-cell" in _class_names(td)
+def _row_status(tds: List[Tag], selectors: SelectorConfig) -> str:
+    """Derive the row's campaign state from the ``inactive-row`` marker.
 
-
-def _estado_from_cell(td: Tag) -> str:
-    classes = _class_names(td)
-    if "estado-inactivo" in classes:
-        return "estado-inactivo"
-    if "estado-activo" in classes:
-        return "estado-activo"
-    text = td.get_text(" ", strip=True)
-    return text or "estado-desconocido"
+    If ANY cell in the row carries the ``inactive-row`` class the campaign is OFF
+    (``estado-inactivo``); otherwise it is ON (``estado-activo``). The marker is applied
+    per-row on the live page (first campaign cell and cost/importe cells alike), so the
+    signal is looked up across every cell instead of a dedicated status column.
+    """
+    marker = selectors.inactive_row_marker
+    for td in tds:
+        if marker in _class_names(td):
+            return "estado-inactivo"
+    return "estado-activo"
 
 
 # --------------------------------------------------------------------------- #
@@ -181,16 +241,12 @@ def parse_rows(html: str, selectors: SelectorConfig | None = None) -> List[RawRo
             f"no <table> found via selector '{selectors.table_css}' in fragment"
         )
 
-    # Header row: first <tr> containing a <th>.
-    header_row = None
-    for tr in table.find_all("tr"):
-        if tr.find("th") is not None:
-            header_row = tr
-            break
-    if header_row is None:
+    # Header: first consecutive <tr> rows containing a <th> (two-row on the live page).
+    header_rows = _find_header_rows(table)
+    if not header_rows:
         raise ParseError("table has no header row with <th> cells")
 
-    mapping = _map_header_row(header_row)
+    mapping = _map_header_rows(header_rows)
     # Grid column of the account column (may hold a rowspan cell), if any.
     account_col = next(
         (col for col, role in mapping.items() if role == "account"), None
@@ -203,7 +259,7 @@ def parse_rows(html: str, selectors: SelectorConfig | None = None) -> List[RawRo
     account_rowspan_left = 0
 
     for tr in table.find_all("tr"):
-        if tr is header_row:
+        if tr in header_rows:
             continue
         tds = tr.find_all("td", recursive=False)
         if not tds:
@@ -219,8 +275,8 @@ def parse_rows(html: str, selectors: SelectorConfig | None = None) -> List[RawRo
         new_account_left = max(account_rowspan_left - 1, 0)
 
         campaign = ""
-        usd_text = pen_text = roas_text = None
-        status = ""
+        usd_text = pen_text = roas_text = importe_text = None
+        status = _row_status(tds, selectors)
         account = current_account
 
         # Detect a cuenta-cell in THIS row (opens a new group / is the group header).
@@ -248,11 +304,11 @@ def parse_rows(html: str, selectors: SelectorConfig | None = None) -> List[RawRo
                 new_account_left = max(_cell_span(td, "rowspan") - 1, 0)
             elif role == "campaign":
                 campaign = td.get_text(" ", strip=True)
-            elif role in ("cost_result_usd", "cost_result_pen"):
+            elif role == "cost_result":
                 # The cost/result column carries mixed currency BY CELL: some accounts
                 # report USD ("$"), others already report PEN ("S/"). Detect the
                 # currency of this specific cell and route it to the matching field,
-                # independent of the column's default role.
+                # independent of the column's role.
                 cell_text = td.get_text(" ", strip=True)
                 if re.search(r"\bS\s*/|^\s*s/\s*", cell_text, flags=re.IGNORECASE):
                     pen_text = cell_text
@@ -260,8 +316,8 @@ def parse_rows(html: str, selectors: SelectorConfig | None = None) -> List[RawRo
                     usd_text = cell_text
             elif role == "roas":
                 roas_text = td.get_text(" ", strip=True)
-            elif role == "status" or _is_estado_cell(td, selectors):
-                status = _estado_from_cell(td)
+            elif role == "importe":
+                importe_text = td.get_text(" ", strip=True)
 
             g += _cell_span(td, "colspan")
 
@@ -277,6 +333,7 @@ def parse_rows(html: str, selectors: SelectorConfig | None = None) -> List[RawRo
                 cost_result_usd_text=usd_text,
                 cost_result_pen_text=pen_text,
                 roas_text=roas_text,
+                importe_text=importe_text,
                 status=status,
                 raw=raw_html,
             )

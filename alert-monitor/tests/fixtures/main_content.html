@@ -1,31 +1,51 @@
 <!--
   SYNTHETIC / ANONYMOUS fixture for alert-monitor parser tests.
   Contains NO real campaign data. All names, accounts, and numbers are fictitious.
-  Mirrors the OBSERVED real /main-content structure (from the live VPS dashboard):
+  Mirrors the CURRENT OBSERVED /main-content structure (live VPS dashboard, Aug 2026):
 
-  Grid columns (9): Campaña-(0) | Cuenta(1) | RESUL(2) | COSTE/RESULT(3) | Importe(4)
-                    | ROAS(5) | Estado(6) | REVISION(7) | NOTAS(8).
+  Grid columns (10): Campaña-(0) | Cuenta(1) | FACEBOOK: RESULT(2)/C/R(3)
+                     | SHOPIFY: RESULT(4)/C/R(5) | Importe(6) | ROAS(7)
+                     | REVISION(8) | NOTAS(9).
+
+  The header is TWO rows (as on the real page):
+  - row 1: Campaña-(0)/Cuenta(1)/Importe(6)/ROAS(7)/REVISION(8)/NOTAS(9) carry
+    rowspan=2 and keep occupying their columns; FACEBOOK(colspan=2) and SHOPIFY(colspan=2)
+    are group cells spanning columns 2-3 and 4-5;
+  - row 2: RESULT/C/R sub-columns under each group. The C/R under FACEBOOK (th-fb,
+    title "Coste/Resultado del reporte") is the cost/result column (grid col 3); the
+    C/R under SHOPIFY (th-shopify) is a derived metric and must be ignored.
+  There is NO "Estado" column anymore: the Estado column was removed from the page.
 
   Key structural facts covered:
-  - header campaign cell is "Campaña-" (with trailing hyphen) wrapped layout as observed;
-  - the COSTE/RESULT column carries MIXED currency by cell: some rows are "$ 3,80" (USD),
-    others "S/ 12,34" (PEN), so the parser must route each cell by its own symbol;
-  - COSTE/RESULT and ROAS headers are wrapped in an <a href="#"> (anchor) as in the real page;
+  - header campaign cell is "Campaña-" (with trailing hyphen) as observed;
+  - the FACEBOOK C/R column carries MIXED currency by cell: some rows are "$ 3,80"
+    (USD), others "S/ 12,34" (PEN), so the parser must route each cell by its own
+    symbol; the Importe column also mixes currencies;
+  - C/R and ROAS headers are wrapped in an <a href="#"> (anchor) as in the real page;
   - td.cuenta-cell uses rowspan and propagates to child rows;
-  - td.estado-cell estado-activo|estado-inactivo; a roas-bajo marker on low ROAS.
+  - OFF campaigns are flagged by the row-level "inactive-row" class (applied to the
+    first campaign cell and, as on the real page, to several other cells in the row).
+    A row with ANY "inactive-row" cell must parse to status "estado-inactivo"; rows
+    without it are "estado-activo";
+  - a "roas-bajo" marker on low ROAS (status unaffected).
 -->
 <table id="main-content-table">
   <thead>
     <tr>
-      <th>Campaña-</th>
-      <th>Cuenta</th>
-      <th>RESUL</th>
-      <th><a href="#">COSTE/RESULT</a></th>
-      <th>Importe</th>
-      <th><a href="#">ROAS</a></th>
-      <th>Estado</th>
-      <th>REVISION</th>
-      <th>NOTAS</th>
+      <th class="th-morado" rowspan="2">Campaña-</th>
+      <th class="th-morado" rowspan="2">Cuenta</th>
+      <th class="th-fb" colspan="2">FACEBOOK</th>
+      <th class="th-shopify" colspan="2">SHOPIFY</th>
+      <th class="th-morado" rowspan="2">Importe</th>
+      <th class="th-morado" rowspan="2"><a href="#">ROAS</a></th>
+      <th class="th-morado" rowspan="2">REVISION</th>
+      <th class="th-morado" rowspan="2">NOTAS</th>
+    </tr>
+    <tr>
+      <th class="th-fb" title="Resultados del reporte">RESULT</th>
+      <th class="th-fb" title="Coste/Resultado del reporte"><a href="#">C/R</a></th>
+      <th class="th-shopify" title="Resultado real: solo numeros">RESULT</th>
+      <th class="th-shopify" title="Calculo: Importe / Resultado real">C/R</th>
     </tr>
   </thead>
   <tbody>
@@ -35,9 +55,10 @@
       <td class="cuenta-cell" rowspan="3">Cuenta Demo Uno</td>
       <td>3</td>
       <td class="cost-cell">$ 3,80</td>
+      <td class="resultado-real-cell"></td>
+      <td class="cr-real-cell"></td>
       <td>$ 11,40</td>
       <td class="roas-cell roas-bajo">1,45</td>
-      <td class="estado-cell estado-activo">ON</td>
       <td class="revision-cell"></td>
       <td></td>
     </tr>
@@ -45,19 +66,23 @@
       <td>Campaña Beta</td>
       <td>5</td>
       <td class="cost-cell">$ 2,78</td>
+      <td class="resultado-real-cell"></td>
+      <td class="cr-real-cell"></td>
       <td>$ 13,90</td>
       <td class="roas-cell">2,5</td>
-      <td class="estado-cell estado-activo">ON</td>
       <td class="revision-cell"></td>
       <td></td>
     </tr>
+    <!-- OFF campaign: the "inactive-row" marker sits on the first cell and on
+         the other data cells of the row, exactly as the real page marks it. -->
     <tr>
-      <td>Campaña Gamma</td>
-      <td>7</td>
-      <td class="cost-cell">S/ 12,34</td>
-      <td>S/ 86,38</td>
+      <td class="inactive-row">Campaña Gamma</td>
+      <td class="inactive-row">7</td>
+      <td class="cost-cell inactive-row">S/ 12,34</td>
+      <td class="resultado-real-cell inactive-row"></td>
+      <td class="cr-real-cell inactive-row"></td>
+      <td class="inactive-row">S/ 86,38</td>
       <td class="roas-cell roas-bajo">0,8</td>
-      <td class="estado-cell estado-inactivo">OFF</td>
       <td class="revision-cell"></td>
       <td></td>
     </tr>
@@ -67,9 +92,10 @@
       <td class="cuenta-cell">Cuenta Demo Dos</td>
       <td>2</td>
       <td class="cost-cell">$ 6,00</td>
+      <td class="resultado-real-cell"></td>
+      <td class="cr-real-cell"></td>
       <td>$ 12,00</td>
       <td class="roas-cell">3,0</td>
-      <td class="estado-cell estado-activo">ON</td>
       <td class="revision-cell"></td>
       <td></td>
     </tr>

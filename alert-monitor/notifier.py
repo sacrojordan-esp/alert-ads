@@ -32,6 +32,7 @@ except ImportError:  # pragma: no cover - surfaced clearly at call time
     httpx = None  # type: ignore[assignment]
 
 from fsm import EVENT_FIRED, EVENT_REMINDER, EVENT_RESOLVED, IncidentEvent
+from normalizer import FX_USD_TO_PEN
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +73,28 @@ def _fmt_number(value: float) -> str:
     return f"{value:.3f}".rstrip("0").rstrip(".")
 
 
+def _reminder_comparison(event: IncidentEvent) -> str:
+    """Third REMINDER line: metric-specific, direction-aware comparison.
+
+    ROAS is a below-threshold signal (``<``, no currency symbol); cost metrics are
+    above-threshold (``>``) and are ALWAYS reported as their PEN equivalent
+    (``S/.``), never with ``$``: the user measures every threshold in soles, so a USD
+    event is converted (value AND threshold) with ``FX_USD_TO_PEN`` before rendering.
+    """
+    value = _fmt_number(event.value)
+    threshold = _fmt_number(event.threshold)
+    if event.metric == "roas":
+        return f"ROAS {value} < {threshold}"
+    if event.metric in ("cost_result_pen", "cost_result_usd"):
+        pen_value = event.value
+        pen_threshold = event.threshold
+        if (event.currency or "").upper() == "USD":
+            pen_value *= FX_USD_TO_PEN
+            pen_threshold *= FX_USD_TO_PEN
+        return f"S/.{_fmt_number(pen_value)} > S/.{_fmt_number(pen_threshold)}"
+    return f"{value} > {threshold}"
+
+
 def format_message(event: IncidentEvent) -> str:
     """Build the HTML-message text for a ``FIRED`` / ``REMINDER`` / ``RESOLVED`` event.
 
@@ -102,19 +125,13 @@ def format_message(event: IncidentEvent) -> str:
         )
 
     if event.kind == EVENT_REMINDER:
-        fired_at = event.fired_at or ""
         return (
-            "🔁 *RECORDATORIO* — {campaign}\n"
-            "Métrica: {metric} ({value})\n"
-            "Umbral: {threshold}{currency}\n"
-            "Incidente activo desde: {fired_at}"
+            "🔁 *RECORDATORIO*\n"
+            "{campaign}\n"
+            "{comparison}"
         ).format(
             campaign=event.campaign,
-            metric=metric_label,
-            value=value,
-            threshold=threshold,
-            currency=currency_suffix,
-            fired_at=fired_at,
+            comparison=_reminder_comparison(event),
         )
 
     if event.kind == EVENT_RESOLVED:

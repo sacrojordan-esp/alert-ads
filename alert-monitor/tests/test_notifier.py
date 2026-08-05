@@ -43,10 +43,39 @@ def test_format_message_reminder_template():
     from notifier import format_message
 
     msg = format_message(_event(EVENT_REMINDER))
-    assert "🔁" in msg
-    assert "*RECORDATORIO*" in msg
-    assert "Incidente activo desde: 2026-07-31T09:00:00.000Z" in msg
-    assert "2026-07-31T10:00:00.000Z" not in msg.split("Incidente")[0]
+    # Exact 3-line format (explicit user request): header / campaign / comparison.
+    assert msg == "🔁 *RECORDATORIO*\nCampana Alpha\nS/.80 > S/.60"
+    # The old detail lines (Métrica / Umbral / Incidente activo desde) are gone.
+    assert "Métrica:" not in msg
+    assert "Umbral:" not in msg
+    assert "Incidente activo desde" not in msg
+    assert "2026-07-31T09:00:00.000Z" not in msg  # fired_at no longer rendered
+
+
+def test_format_message_reminder_comparison_per_metric():
+    from dataclasses import replace
+
+    from notifier import format_message
+
+    base = _event(EVENT_REMINDER)
+
+    # (c) ROAS is dimensionless: no currency, below-threshold "<".
+    roas = format_message(replace(base, metric="roas", value=1.47, threshold=2, currency=""))
+    assert roas == "🔁 *RECORDATORIO*\nCampana Alpha\nROAS 1.47 < 2"
+
+    # (b) Defensive USD event: both value AND threshold are shown as PEN equivalent
+    # (x3.5), so 80 USD -> S/.280 and threshold 60 -> S/.210. Never "$80 > $60".
+    usd = format_message(replace(base, metric="cost_result_usd", value=80, threshold=60, currency="USD"))
+    assert usd == "🔁 *RECORDATORIO*\nCampana Alpha\nS/.280 > S/.210"
+    assert "$" not in usd
+
+    # (a) PEN cost event: soles pass through unchanged.
+    pen = format_message(replace(base, metric="cost_result_pen", value=80, threshold=60, currency="PEN"))
+    assert pen == "🔁 *RECORDATORIO*\nCampana Alpha\nS/.80 > S/.60"
+
+    # PEN is the default path too when currency is empty but the metric is a cost one.
+    no_cur = format_message(replace(base, metric="cost_result_pen", value=60, threshold=60, currency=""))
+    assert no_cur == "🔁 *RECORDATORIO*\nCampana Alpha\nS/.60 > S/.60"
 
 
 def test_format_message_resolved_template():
