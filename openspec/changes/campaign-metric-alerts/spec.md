@@ -617,14 +617,12 @@ form/JSON body `{ chat_id, text, parse_mode: "HTML", disable_web_page_preview: t
 were removed by product decision (commit "Corregido RESOLVED"); the notifier has
 no template for them.
 
-FIRED (metric exceeds threshold):
+FIRED (metric exceeds threshold) — exactly 3 lines:
 
 ```
-🚨 *ALERTA* — {campaign}
-Métrica: {metric_label} ({metric_value})
-Umbral: {threshold} {currency}
-Estado: {status}
-⏱ {check_ts}
+🚨 *ALERTA*
+{campaign}
+S/.80 > S/.60
 ```
 
 REMINDER (violation persists, ≥ cadence) — exactly 3 lines:
@@ -634,6 +632,10 @@ REMINDER (violation persists, ≥ cadence) — exactly 3 lines:
 {campaign}
 ROAS 1.47 < 2
 ```
+
+Both templates share the same 3-line structure (header / campaign / comparison);
+only the header emoji and title differ. FIRED does NOT render metric label,
+threshold, status, or timestamp lines.
 
 The third line is the metric-specific comparison, always in the operator's
 measurement unit:

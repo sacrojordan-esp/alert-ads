@@ -1,9 +1,8 @@
 """Telegram notifier for the campaign-metric alert monitor.
 
 Design contract (design.md §2/§6, spec §6):
-- ``format_message(event)`` produces the FIRED / REMINDER HTML-markup
-  templates from spec §6 (with emojis and the campaign / metric / threshold / status /
-  timestamp fields).
+- ``format_message(event)`` produces the FIRED / REMINDER 3-line templates from
+  spec §6 (header / campaign / comparison).
 - ``send_telegram(event, *, bot_token, chat_id, timeout, retries,
   backoff_base_seconds) -> SendResult`` POSTs
   ``https://api.telegram.org/bot<token>/sendMessage`` with body
@@ -54,18 +53,6 @@ class SendResult:
     attempts: int = 1
 
 
-#: Human-readable labels per metric key, used by ``format_message``.
-_METRIC_LABELS = {
-    "cost_result_pen": "Costo/resultado (S/)",
-    "cost_result_usd": "Costo/resultado (USD)",
-    "roas": "ROAS",
-}
-
-
-def _metric_label(metric: str) -> str:
-    return _METRIC_LABELS.get(metric, metric)
-
-
 def _fmt_number(value: float) -> str:
     """Render a value without noisy float artifacts (e.g. ``60`` not ``60.0``)."""
     if abs(value - round(value)) < 1e-9:
@@ -74,7 +61,7 @@ def _fmt_number(value: float) -> str:
 
 
 def _reminder_comparison(event: IncidentEvent) -> str:
-    """Third REMINDER line: metric-specific, direction-aware comparison.
+    """Third line (shared by FIRED and REMINDER): metric-specific, direction-aware comparison.
 
     ROAS is a below-threshold signal (``<``, no currency symbol); cost metrics are
     above-threshold (``>``) and are ALWAYS reported as their PEN equivalent
@@ -98,31 +85,19 @@ def _reminder_comparison(event: IncidentEvent) -> str:
 def format_message(event: IncidentEvent) -> str:
     """Build the HTML-message text for a ``FIRED`` / ``REMINDER`` event.
 
-    Templates follow spec §6 (HTML markup). An unknown/``NONE`` kind returns an empty
-    string (the caller should never notify on NONE). RESOLVED messages were removed by
-    product decision — no template exists for them.
+    Both templates are exactly 3 lines (header / campaign / comparison), with the
+    comparison rendered by ``_reminder_comparison``. An unknown/``NONE`` kind returns an
+    empty string (the caller should never notify on NONE). RESOLVED messages were removed
+    by product decision — no template exists for them.
     """
-    metric_label = _metric_label(event.metric)
-    value = _fmt_number(event.value)
-    threshold = _fmt_number(event.threshold)
-    currency = event.currency or ""
-    currency_suffix = f" {currency}" if currency else ""
-
     if event.kind == EVENT_FIRED:
-        check_ts = event.check_ts or ""
         return (
-            "🚨 *ALERTA* — {campaign}\n"
-            "Métrica: {metric} ({value})\n"
-            "Umbral: {threshold}{currency}\n"
-            "Estado: 🔴 Incendio\n"
-            "⏱ {check_ts}"
+            "🚨 *ALERTA*\n"
+            "{campaign}\n"
+            "{comparison}"
         ).format(
             campaign=event.campaign,
-            metric=metric_label,
-            value=value,
-            threshold=threshold,
-            currency=currency_suffix,
-            check_ts=check_ts,
+            comparison=_reminder_comparison(event),
         )
 
     if event.kind == EVENT_REMINDER:
