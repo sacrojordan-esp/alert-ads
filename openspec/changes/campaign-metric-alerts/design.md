@@ -555,7 +555,7 @@ are the correctness-critical and cheapest-to-test surface.
    `effective_threshold` merge, fail-fast validation.
    Verify: `python -c "from config import load_config; load_config('config.example.yaml')"`.
 3. **`fetcher.py`**: `fetch_html` with timeout/retries/backoff.
-   Verify: `python -c "from fetcher import fetch_html; print(fetch_html('http://177.7.32.52:5001/main-content', timeout=15, retries=2, backoff_base_seconds=2.0))"`.
+   Verify: `python -c "from fetcher import fetch_html; print(fetch_html('http://localhost:5001/main-content', timeout=15, retries=2, backoff_base_seconds=2.0))"`.
 4. **`parser.py`** (+ fixture + `test_parser.py`): `default_selectors`,
    `parse_rows`, rowspan + status + column mapping, `ParseError`.
    Verify: `python -m pytest tests/test_parser.py -x`.
@@ -576,10 +576,10 @@ are the correctness-critical and cheapest-to-test surface.
     wire the pipeline; `run_check_safe`; startup state restore.
     Verify: run daemon briefly, watch logs, then Ctrl-C.
 11. **E2E against the real target:** set real env secrets in `.env` (gitignored),
-    use `config.yaml` with `target.url = http://177.7.32.52:5001/`,
+    use `config.yaml` with `target.url = http://localhost:5001/`,
     `source.html_url = /main-content`. Run the daemon for one full cycle
     (`python main.py`), then:
-    - `curl -s http://177.7.32.52:5001/main-content | head -c 500` to confirm reachability;
+    - `curl -s http://localhost:5001/main-content | head -c 500` to confirm reachability;
     - observe the daemon log for `rows=N ... events=...`;
     - trigger a synthetic incident by temporarily lowering a campaign threshold and
       confirm a FIRED → REMINDER Telegram sequence (no RESOLVED message — the

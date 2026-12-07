@@ -3,8 +3,12 @@
 # NEVER put resolved secrets (bot token / chat id) in a committed file.
 
 # Target dashboard serving the /main-content fragment.
+# Using Docker? The monitor runs in its own container, so `localhost` is that
+# container, not the host. Point this at the Docker bridge gateway instead, e.g.
+#   url: "http://172.17.0.1:5001/"
+# Run the monitor outside Docker and `http://localhost:5001/` is correct.
 target:
-  url: "http://177.7.32.52:5001/"
+  url: "http://localhost:5001/"
   source:
     html_url: "/main-content"
 

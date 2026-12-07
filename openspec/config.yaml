@@ -1,11 +1,16 @@
 strict_tdd: false
 context: |
-  alert-ads is a Unclassified software project project.
-  Detected markers: none.
-  No reliable test runner was detected; verify testing manually before enabling strict TDD.
-  Unit tests: none.
-  Integration tests: none.
-  E2E tests: none.
+  alert-ads is a Python 3.12 project: an external, read-only watchdog for a
+  self-hosted Flask ad dashboard. It polls the dashboard's /main-content HTML
+  fragment on a schedule, extracts per-campaign cost/result and ROAS, and sends
+  Telegram alerts when a campaign crosses a configurable threshold.
+  Source lives in alert-monitor/ (flat modules: fetcher, parser, normalizer,
+  rules, fsm, store, notifier, scheduler, config, main).
+  Unit tests: 77 pytest tests across 7 files in alert-monitor/tests/, driven by
+  committed HTML fixtures under alert-monitor/tests/fixtures/.
+  Integration tests: none (the pipeline is composed of pure modules).
+  E2E tests: none automated; the live-target smoke test is a manual procedure
+  documented in alert-monitor/README.md.
 rules:
   proposal:
     require_problem_statement: true
@@ -16,27 +21,27 @@ rules:
   tasks:
     protect_review_workload: true
   apply:
-    test_command: ""
+    test_command: "cd alert-monitor && python -m pytest -q"
   verify:
-    test_command: ""
+    test_command: "cd alert-monitor && python -m pytest -q"
 testing:
   detected: "2026-07-31"
   runner:
-    command: ""
-    framework: ""
+    command: "cd alert-monitor && python -m pytest -q"
+    framework: "pytest"
   layers:
-    unit: ""
+    unit: "pytest"
     integration: ""
     e2e: ""
   commands:
     unit:
-      []
+      - "cd alert-monitor && python -m pytest -q"
     integration:
       []
     e2e:
       []
   coverage:
-    command: ""
+    command: "cd alert-monitor && python -m pytest --cov=. -q"
     commands:
       []
 quality:

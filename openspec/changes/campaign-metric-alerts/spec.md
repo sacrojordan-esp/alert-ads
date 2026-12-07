@@ -3,7 +3,7 @@
 ## Purpose
 
 An operator of advertising campaigns monitors a set of campaigns through a
-self-hosted Flask dashboard (`http://177.7.32.52:5001/`, Werkzeug). The
+self-hosted Flask dashboard (`http://localhost:5001/`, Werkzeug). The
 dashboard renders a table of per-campaign metrics, including **cost/result**
 (exposed in both USD `$` and PEN `S/`) and **ROAS**. Today the operator must
 open the page manually and watch the numbers to know when a campaign exceeds
@@ -60,7 +60,7 @@ The monitor is a greenfield process. It owns the following new artifacts:
 
 The system MUST operate as a completely independent monitor that does not modify,
 restart, deploy, or otherwise alter the Flask dashboard application at
-`http://177.7.32.52:5001/`. The monitor MUST obtain all data exclusively by
+`http://localhost:5001/`. The monitor MUST obtain all data exclusively by
 fetching the server-rendered HTML fragment at `/main-content` via HTTP and MUST
 NOT call any internal dashboard API, MUST NOT write to the dashboard's database,
 and MUST NOT use a headless browser (Playwright) for the MVP.
@@ -416,7 +416,7 @@ The thresholds and behavior live in a YAML file (default path e.g.
 `config.yaml` next to the module, overridable via env `CONFIG_PATH`). Fields:
 
 - `target`:
-  - `url`: base dashboard URL, e.g. `"http://177.7.32.52:5001/"`.
+  - `url`: base dashboard URL, e.g. `"http://localhost:5001/"`.
   - `source.html_url`: the fragment to scrape: `"/main-content"`, resolved
     against `target.url`.
 - `poll_interval_minutes`: integer, default `5`.
@@ -452,7 +452,7 @@ The thresholds and behavior live in a YAML file (default path e.g.
 
 ```yaml
 target:
-  url: "http://177.7.32.52:5001/"
+  url: "http://localhost:5001/"
   source:
     html_url: "/main-content"
 

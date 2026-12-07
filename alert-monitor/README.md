@@ -180,8 +180,8 @@ and does **not** advance `last_notified_at`, so the pending notification is re-a
 Reachability smoke test:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" http://177.7.32.52:5001/main-content
-curl -s http://177.7.32.52:5001/main-content | head -c 500
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5001/main-content
+curl -s http://localhost:5001/main-content | head -c 500
 ```
 
 Run one real pipeline pass (cron mode) against the live target, forcing demo mode by
@@ -201,11 +201,21 @@ Synthetic incident (no token needed):
 3. **Restore the threshold** to its original value (60 / 2.0 default) in `config.yaml`.
    Never leave modified thresholds in the config.
 
-> **Known limitation (live markup vs synthetic fixture).** The live `/main-content`
-> differs from `tests/fixtures/main_content.html`: the campaign header is `Campaña-`
-> (trailing hyphen) and the grid has nine columns with a single mixed-currency
-> `COSTE/RESULT` column (`$` for Facebook Ads vs `S/` for TikTok Ads) rather than
-> separate USD and `S/` columns. As of PR3 the parser (PR1a) does not yet recognize
-> `Campaña-`, so a real e2e parse fails on `ParseError: could not map a 'campaign'
-> column`. The parser/normalizer must be updated (and the synthetic fixture reconciled)
-> before real Telegram delivery can be validated on the live target.
+> **Live markup vs synthetic fixture.** The live `/main-content` differs from
+> `tests/fixtures/main_content.html` in two ways, both of which the code already
+> handles: the campaign header is `Campaña-` (trailing hyphen) and the grid carries a
+> single mixed-currency `COSTE/RESULT` column (`$` for Facebook Ads, `S/` for TikTok
+> Ads) instead of separate USD and `S/` columns. Header normalization strips the
+> trailing punctuation (`parser.py:106-108`), the grid walk maps both header rows, and
+> the normalizer tags and converts the mixed-currency column into
+> `cost_result_usd`/`cost_result_pen` (`normalizer.py`).
+>
+> The remaining gap is test coverage, not a parser defect: the synthetic fixture is
+> still closer to an older markup shape, so a full end-to-end pass against the live
+> target has not been asserted in the suite. Treat the live smoke test above as a
+> manual step after any dashboard markup change.
+>
+> **Docker note.** The monitor runs as its own container, so `localhost` inside it is
+> not the host. When deploying alongside the dashboard on the same host, point
+> `target.url` at the Docker bridge gateway (`http://172.17.0.1:5001/`) so the
+> monitor keeps working when the host's public IP changes.

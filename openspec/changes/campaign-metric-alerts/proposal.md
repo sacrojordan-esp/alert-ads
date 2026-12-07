@@ -9,7 +9,7 @@
 ## Problem statement
 
 An operator of advertising campaigns monitors a set of campaigns through a
-self-hosted Flask dashboard (`http://177.7.32.52:5001/`, Werkzeug). The
+self-hosted Flask dashboard (`http://localhost:5001/`, Werkzeug). The
 dashboard shows key metrics per campaign, including **cost/result** (in a mix
 of USD `$` and PEN `S/`) and **ROAS**. Today the operator must open the page
 manually and watch the numbers to know when a campaign exceeds its cost target

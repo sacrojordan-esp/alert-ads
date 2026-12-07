@@ -276,8 +276,8 @@ gitignored if it references secrets); no committed secrets. Optional anonymizati
 `tests/fixtures/*.html` from a real capture (must strip real campaign values).
 **Depends:** T13/T14.
 **Description:** Set real env secrets in gitignored `.env` (`TL_TOKEN`, `CHAT_ID`);
-use a local `config.yaml` with `target.url = http://177.7.32.52:5001/`,
-`source.html_url = /main-content`. Verify: (1) `curl -s http://177.7.32.52:5001/main-content | head -c 500`
+use a local `config.yaml` with `target.url = http://localhost:5001/`,
+`source.html_url = /main-content`. Verify: (1) `curl -s http://localhost:5001/main-content | head -c 500`
 confirms reachability; (2) run `python main.py` for ≥ one full cycle and observe `rows=N ... events=...`
 in the log; (3) temporarily lower a campaign threshold to force a synthetic incident, confirm a real
 FIRED → REMINDER (~1h cadence rule) Telegram sequence; on threshold restore the incident closes

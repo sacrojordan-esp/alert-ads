@@ -21,7 +21,7 @@ explicitly mentions "scraping/monitoreo de una página web ajena" — a foreign/
 This external, possibly login-protected, JS-rendered dashboard is the dominant constraint.
 
 > **LATER CORRECTION (2026-07-31, after live site mapping):** the dashboard is **the user's
-> own Flask app** running on their own VPS (probed live: `http://177.7.32.52:5001/` → HTTP 200,
+> own Flask app** running on their own VPS (probed live: `http://localhost:5001/` → HTTP 200,
 > `Server: Werkzeug/3.1.8 Python/3.9.25` = Flask; auto-refresh via htmx `hx-trigger="load, every 30s"`
 > on `/main-content`; internal endpoints include `/main-content` (HTML fragment w/ sorting) and
 > `/api/revisiones/save` (POST). Table columns: Campaña, Cuenta, RESUL, cost/result ($), importe ($),
@@ -387,7 +387,7 @@ architecture simplifies decisively:
 
 ### 8.2 Scope decisions from interactive question round (2026-07-31)
 
-- Site owner: **user's own VPS** (`http://177.7.32.52:5001/`) → prefer simplest path.
+- Site owner: **user's own VPS** (`http://localhost:5001/`) → prefer simplest path.
 - Thresholds: **flat config file** (YAML/JSON), not per-campaign UI/API for MVP.
 - Scale: **20-30 rows**, data refreshed **every 5 min**.
 - No-data/failure liveness alerting: **not required** for MVP.
@@ -414,7 +414,7 @@ architecture simplifies decisively:
 >
 > **Consequence for the MVP fetcher:**
 >
-> - GET `http://177.7.32.52:5001/main-content` every 5 min (jitter + adaptive backoff on failure).
+> - GET `http://localhost:5001/main-content` every 5 min (jitter + adaptive backoff on failure).
 > - Parse the **server-rendered HTML table** with `BeautifulSoup` (column/row selectors anchored to
 >   current class names, e.g. rows under the `<table>` and `<td class=countess-cell>` cells, the
 >   the row-level `inactive-row` class marking OFF campaigns (the old Estado column is

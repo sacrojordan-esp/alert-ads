@@ -21,7 +21,7 @@ def test_load_config_from_example() -> None:
     """AC #9 / sanity: the committed example config loads into a valid object."""
     cfg = load_config(_CONFIG_FILE)
     assert isinstance(cfg, AppConfig)
-    assert cfg.target_url == "http://177.7.32.52:5001/"
+    assert cfg.target_url == "http://localhost:5001/"
     assert cfg.html_url == "/main-content"
     assert cfg.poll_interval_minutes == 5
     assert cfg.jitter_seconds == 30
