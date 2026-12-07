@@ -1,7 +1,7 @@
 # alert-ads
 
 Un vigilante de solo lectura para paneles de publicidad. Consulta el panel que ya
-tenés, evalúa tus propios umbrales sobre él y manda una alerta por Telegram en el
+tienes, evalúa tus propios umbrales sobre él y manda una alerta por Telegram en el
 momento en que una campaña empieza a quemar plata — o deja de producirla.
 
 Sin SDK que integrar, sin panel que reemplazar, sin acceso a la API de la plataforma
@@ -36,7 +36,7 @@ semana. Cuatro cosas marcan la diferencia entre una demo y algo que alguien deja
 instalado seis meses:
 
 **1. Un conector, no una integración.** Lee la página renderizada del panel. Eso
-significa que funciona con el panel que ya pagás o que ya construiste, incluidos los que
+significa que funciona con el panel que ya pagas o que ya construiste, incluidos los que
 no tienen API, ni webhooks, ni exportación.
 
 **2. Reglas que son del operador, no del código.** Los umbrales viven en YAML. Un
@@ -66,8 +66,8 @@ Esas mismas cuatro partes son lo que lo vuelve reutilizable en otro lado — ver
 
 ```bash
 cd alert-monitor
-cp .env.example .env          # después completá TL_TOKEN y CHAT_ID
-cp config.example.yaml config.yaml   # después ajustá target.url y tus umbrales
+cp .env.example .env          # después completa TL_TOKEN y CHAT_ID
+cp config.example.yaml config.yaml   # después ajusta target.url y tus umbrales
 docker compose up -d --build
 ```
 
@@ -75,8 +75,8 @@ El contenedor es stateless: `config.yaml` se monta como solo lectura, el estado 
 `./data/monitor.db`, y `restart: unless-stopped` lo levanta de nuevo después de un
 reinicio del host.
 
-> **¿Lo corrés al lado del panel en el mismo host?** Dentro del contenedor, `localhost`
-> es el contenedor mismo. Apuntá `target.url` al gateway de la red de Docker
+> **¿Lo corres al lado del panel en el mismo host?** Dentro del contenedor, `localhost`
+> es el contenedor mismo. Apunta `target.url` al gateway de la red de Docker
 > (`http://172.17.0.1:5001/`). Eso además sobrevive a los cambios de IP pública del
 > host, que es la falla que una vez dejó a este monitor muerto en silencio.
 
@@ -91,7 +91,7 @@ cp config.example.yaml config.yaml
 ```
 
 **Modo demo.** Si `TL_TOKEN` / `CHAT_ID` no están definidos, cada mensaje se registra en
-el log en lugar de enviarse y se trata como entregado. Podés ejercitar todo el circuito
+el log en lugar de enviarse y se trata como entregado. Puedes ejercitar todo el circuito
 sin un bot.
 
 **Modo de una sola pasada.** `fetch_eval_notify.py` ejecuta una única pasada de
@@ -151,7 +151,7 @@ Comportamiento que conviene saber:
 ## Reutilizarlo para otros paneles
 
 El motor no sabe nada de publicidad. Sabe de *valores que cruzan umbrales y personas que
-necesitan enterarse*. Cambiá el conector y las reglas, y es otro producto:
+necesitan enterarse*. Cambia el conector y las reglas, y es otro producto:
 
 | Si el cliente tiene… | Se convierte en… |
 | --- | --- |
@@ -192,7 +192,7 @@ Son reales y vale la pena decirlas de frente:
   un target real es un paso manual, no un test automatizado.
 - **Las alertas son solo por Telegram**, y la entrega es de mejor esfuerzo con
   reintentos, no una cola garantizada.
-- **No reporta ni visualiza nada.** Vigila lo que ya tenés; no reemplaza un panel.
+- **No reporta ni visualiza nada.** Vigila lo que ya tienes; no reemplaza un panel.
 
 ## Estructura
 
